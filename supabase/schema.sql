@@ -1,0 +1,229 @@
+-- =====================================================================
+-- Home Base database setup
+-- Run once in Supabase: SQL Editor → New query → paste → Run.
+-- BEFORE RUNNING: change the two email addresses in section 6.
+-- Creates every table the app needs (including later phases), locks
+-- each one to your household, and blocks any other Google account.
+-- =====================================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------- 1. Household and the two of you ----------
+create table public.households (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null default 'Home',
+  created_at timestamptz not null default now()
+);
+
+create table public.members (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  email        text not null unique,           -- the Google account allowed in
+  user_id      uuid unique references auth.users(id) on delete set null,  -- filled on first sign-in
+  name         text not null,
+  color        text not null default '#2563eb',
+  created_at   timestamptz not null default now()
+);
+
+-- The household of whoever is signed in (used by every security rule).
+create or replace function public.my_household() returns uuid
+language sql stable security definer set search_path = public as $$
+  select household_id from public.members where user_id = auth.uid() limit 1
+$$;
+
+create or replace function public.my_member_id() returns uuid
+language sql stable security definer set search_path = public as $$
+  select id from public.members where user_id = auth.uid() limit 1
+$$;
+
+-- Only emails listed in members can create an account; links the account on first sign-in.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.members where lower(email) = lower(new.email)) then
+    raise exception 'Email % is not allowed to use this app', new.email;
+  end if;
+  update public.members set user_id = new.id where lower(email) = lower(new.email);
+  return new;
+end $$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------- 2. To-do (phase 1–2) ----------
+create table public.lists (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null default public.my_household() references public.households(id) on delete cascade,
+  name         text not null,
+  icon         text,
+  sort         bigint not null default 0,
+  created_at   timestamptz not null default now()
+);
+
+create table public.tasks (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null default public.my_household() references public.households(id) on delete cascade,
+  list_id      uuid not null references public.lists(id) on delete cascade,
+  title        text not null,
+  notes        text not null default '',
+  due          date,
+  assignee     uuid references public.members(id) on delete set null,  -- null = either of us
+  done         boolean not null default false,
+  done_at      timestamptz,
+  repeat_rule  text,                        -- iCal RRULE, used in a later phase
+  created_by   uuid references public.members(id) on delete set null,
+  created_at   timestamptz not null default now()
+);
+create index on public.tasks (list_id);
+
+-- ---------- 3. Trips (phase 4) ----------
+create table public.trips (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null default public.my_household() references public.households(id) on delete cascade,
+  name         text not null,
+  destination  text,
+  starts_on    date,
+  ends_on      date,
+  status       text not null default 'idea' check (status in ('idea','planned','booked','done')),
+  cover_url    text,
+  budget       numeric(10,2),
+  notes        text not null default '',
+  created_at   timestamptz not null default now()
+);
+
+create table public.trip_items (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null default public.my_household() references public.households(id) on delete cascade,
+  trip_id      uuid not null references public.trips(id) on delete cascade,
+  kind         text not null check (kind in ('stop','booking','idea','expense')),
+  day          date,
+  at_time      time,
+  title        text not null,
+  details      jsonb not null default '{}',   -- address, confirmation number, link, category...
+  cost         numeric(10,2),
+  sort         bigint not null default 0,
+  created_at   timestamptz not null default now()
+);
+create index on public.trip_items (trip_id);
+
+create table public.packing_items (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null default public.my_household() references public.households(id) on delete cascade,
+  trip_id      uuid not null references public.trips(id) on delete cascade,
+  member_id    uuid references public.members(id) on delete cascade,  -- null = shared list
+  text         text not null,
+  packed       boolean not null default false,
+  created_at   timestamptz not null default now()
+);
+
+-- ---------- 4. Calendar (phase 3) ----------
+create table public.google_calendars (
+  id             uuid primary key default gen_random_uuid(),
+  household_id   uuid not null default public.my_household() references public.households(id) on delete cascade,
+  member_id      uuid not null references public.members(id) on delete cascade,
+  google_cal_id  text not null,
+  name           text not null,
+  color          text,
+  visible        boolean not null default true,
+  busy_only      boolean not null default false,  -- partner sees "busy" instead of details
+  sync_token     text,
+  last_synced_at timestamptz,
+  unique (member_id, google_cal_id)
+);
+
+-- Google refresh tokens: no access from the app at all, only the server-side sync job.
+create table public.google_tokens (
+  member_id     uuid primary key references public.members(id) on delete cascade,
+  refresh_token text not null,
+  updated_at    timestamptz not null default now()
+);
+alter table public.google_tokens enable row level security;  -- no policies = locked
+
+create table public.events (
+  id                 uuid primary key default gen_random_uuid(),
+  household_id       uuid not null default public.my_household() references public.households(id) on delete cascade,
+  owner_id           uuid references public.members(id) on delete cascade,  -- null = "Ours"
+  source             text not null default 'app' check (source in ('app','google')),
+  google_calendar_id uuid references public.google_calendars(id) on delete cascade,
+  google_event_id    text,
+  title              text not null,
+  starts_at          timestamptz not null,
+  ends_at            timestamptz not null,
+  all_day            boolean not null default false,
+  location           text,
+  notes              text not null default '',
+  trip_id            uuid references public.trips(id) on delete set null,
+  created_at         timestamptz not null default now(),
+  unique (google_calendar_id, google_event_id)
+);
+create index on public.events (household_id, starts_at);
+
+-- ---------- 5. Messages (phase 2) ----------
+create table public.threads (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null default public.my_household() references public.households(id) on delete cascade,
+  trip_id      uuid references public.trips(id) on delete cascade,  -- null = main chat
+  title        text not null,
+  created_at   timestamptz not null default now()
+);
+
+create table public.messages (
+  id             uuid primary key default gen_random_uuid(),
+  household_id   uuid not null default public.my_household() references public.households(id) on delete cascade,
+  thread_id      uuid not null references public.threads(id) on delete cascade,
+  sender_id      uuid not null default public.my_member_id() references public.members(id) on delete cascade,
+  body           text not null default '',
+  attachment_url text,
+  ref_type       text check (ref_type in ('task','event','trip')),
+  ref_id         uuid,
+  read_at        timestamptz,
+  created_at     timestamptz not null default now()
+);
+create index on public.messages (thread_id, created_at);
+
+-- ---------- Security: each table only visible to your household ----------
+alter table public.households enable row level security;
+create policy "see own household" on public.households
+  for select to authenticated using (id = public.my_household());
+
+alter table public.members enable row level security;
+create policy "see household members" on public.members
+  for select to authenticated using (household_id = public.my_household());
+create policy "edit own profile" on public.members
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke update on public.members from authenticated;
+grant update (name, color) on public.members to authenticated;  -- can't change email or household
+
+do $$
+declare t text;
+begin
+  foreach t in array array['lists','tasks','trips','trip_items','packing_items','google_calendars','events','threads','messages'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format(
+      'create policy "household access" on public.%I for all to authenticated
+         using (household_id = public.my_household())
+         with check (household_id = public.my_household())', t);
+  end loop;
+end $$;
+
+-- Live updates (the other phone sees changes instantly).
+alter publication supabase_realtime add table public.lists, public.tasks, public.members, public.messages;
+
+-- ---------- 6. Your household — EDIT THE EMAILS AND NAMES ----------
+with h as (
+  insert into public.households (name) values ('Our home') returning id
+)
+insert into public.members (household_id, email, name, color)
+select h.id, v.email, v.name, v.color
+from h, (values
+  ('your.email@gmail.com', 'Me',  '#2563eb'),   -- ← your Google account
+  ('wife.email@gmail.com', 'Her', '#16a34a')    -- ← her Google account
+) as v(email, name, color);
+
+insert into public.lists (household_id, name, sort)
+select h.id, v.name, v.sort
+from public.households h, (values ('Groceries', 1), ('House', 2), ('Errands', 3)) as v(name, sort);
+
+insert into public.threads (household_id, title)
+select id, 'Us' from public.households;
