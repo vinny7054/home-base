@@ -182,6 +182,12 @@ create table public.messages (
 );
 create index on public.messages (thread_id, created_at);
 
+-- ---------- Permissions (newer Supabase projects don't grant these automatically) ----------
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on function public.my_household(), public.my_member_id() to authenticated;
+revoke all on public.google_tokens from authenticated, anon;
+
 -- ---------- Security: each table only visible to your household ----------
 alter table public.households enable row level security;
 create policy "see own household" on public.households
