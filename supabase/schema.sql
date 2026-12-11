@@ -216,6 +216,18 @@ end $$;
 -- Live updates (the other phone sees changes instantly).
 alter publication supabase_realtime add table public.lists, public.tasks, public.members, public.messages;
 
+-- ---------- Photo storage for chat (private, household-only) ----------
+insert into storage.buckets (id, name, public) values ('chat', 'chat', false)
+on conflict (id) do nothing;
+
+create policy "household can view chat photos" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'chat' and (storage.foldername(name))[1] = public.my_household()::text);
+
+create policy "household can add chat photos" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'chat' and (storage.foldername(name))[1] = public.my_household()::text);
+
 -- ---------- 6. Your household — EDIT THE EMAILS AND NAMES ----------
 with h as (
   insert into public.households (name) values ('Our home') returning id

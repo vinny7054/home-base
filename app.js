@@ -63,6 +63,8 @@ const ICONS = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
+  image: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 8.5"/>',
+  send: '<path d="M4.5 12 20 4.5 14 20l-3-6.5z"/><path d="m11 13.5 9-9"/>',
   note: '<path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/>',
 };
 const icon = (name, cls = 'icon') =>
@@ -105,12 +107,26 @@ function makeDemoStore() {
       ],
     };
   }
+  const withChat = (d) => {
+    if (!d.threads) d.threads = [{ id: 't1', title: 'Us', trip_id: null }];
+    if (!d.messages) {
+      const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+      const filter = d.tasks.find((t) => /furnace/i.test(t.title));
+      d.messages = [
+        { id: uid(), thread_id: 't1', sender_id: 'm2', body: 'Can you grab coffee on the way home?', created_at: ago(95), read_at: ago(90) },
+        { id: uid(), thread_id: 't1', sender_id: 'm1', body: 'Sure. Anything else?', created_at: ago(88), read_at: ago(80) },
+        filter ? { id: uid(), thread_id: 't1', sender_id: 'm2', body: '', ref_type: 'task', ref_id: filter.id, created_at: ago(30), read_at: null } : null,
+        { id: uid(), thread_id: 't1', sender_id: 'm2', body: 'And this one, if you get a minute this weekend', created_at: ago(29), read_at: null },
+      ].filter(Boolean);
+    }
+    return d;
+  };
   const load = () => {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) return withChat(JSON.parse(raw));
     } catch {}
-    return seed();
+    return withChat(seed());
   };
   let db = load();
   const save = () => {
@@ -144,8 +160,24 @@ function makeDemoStore() {
     },
     async updateTask(id, patch) { const t = db.tasks.find((x) => x.id === id); if (t) Object.assign(t, patch); save(); },
     async deleteTask(id) { db.tasks = db.tasks.filter((t) => t.id !== id); save(); },
+    async threads() { return db.threads.map((t) => ({ ...t })); },
+    async messages(threadId) { return db.messages.filter((m) => m.thread_id === threadId).map((m) => ({ ...m })); },
+    async sendMessage(m) {
+      db.messages.push({ id: uid(), sender_id: db.meId, body: '', attachment_url: null, ref_type: null, ref_id: null, read_at: null, created_at: new Date().toISOString(), ...m });
+      if (db.messages.length > 300) db.messages = db.messages.slice(-300); // keep demo storage small
+      save();
+    },
+    async markRead(threadId) {
+      let changed = false;
+      for (const m of db.messages) {
+        if (m.thread_id === threadId && m.sender_id !== db.meId && !m.read_at) { m.read_at = new Date().toISOString(); changed = true; }
+      }
+      if (changed) save();
+    },
+    async uploadPhoto(blob) { return await blobToDataURL(blob); },
+    async photoUrls(paths) { return Object.fromEntries(paths.map((x) => [x, x])); },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
-    async reset() { db = seed(); save(); },
+    async reset() { db = withChat(seed()); save(); },
   };
 }
 
@@ -163,7 +195,7 @@ async function makeSupabaseStore() {
     async init() {
       const { data: { session } } = await sb.auth.getSession();
       if (!session) return null;
-      const members = must(await sb.from('members').select('id, name, color, user_id').order('created_at'));
+      const members = must(await sb.from('members').select('id, name, color, user_id, household_id').order('created_at'));
       me = members.find((m) => m.user_id === session.user.id);
       if (!me) {
         await sb.auth.signOut();
@@ -175,6 +207,7 @@ async function makeSupabaseStore() {
           .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, emit)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'lists' }, emit)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'members' }, emit)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, emit)
           .subscribe();
       }
       return { me, members };
@@ -183,7 +216,7 @@ async function makeSupabaseStore() {
       await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
     },
     async signOut() { await sb.auth.signOut(); },
-    async members() { return must(await sb.from('members').select('id, name, color, user_id').order('created_at')); },
+    async members() { return must(await sb.from('members').select('id, name, color, user_id, household_id').order('created_at')); },
     async updateMe(patch) { must(await sb.from('members').update(patch).eq('id', me.id)); },
     async lists() { return must(await sb.from('lists').select('*').order('sort')); },
     async createList(name) { return must(await sb.from('lists').insert({ name, sort: Date.now() }).select().single()); },
@@ -192,6 +225,31 @@ async function makeSupabaseStore() {
     async createTask(t) { must(await sb.from('tasks').insert({ ...t, created_by: me.id })); },
     async updateTask(id, patch) { must(await sb.from('tasks').update(patch).eq('id', id)); },
     async deleteTask(id) { must(await sb.from('tasks').delete().eq('id', id)); },
+    async threads() {
+      let rows = must(await sb.from('threads').select('*').is('trip_id', null).order('created_at'));
+      if (!rows.length) rows = [must(await sb.from('threads').insert({ title: 'Us' }).select().single())];
+      return rows;
+    },
+    async messages(threadId) {
+      const rows = must(await sb.from('messages').select('*').eq('thread_id', threadId).order('created_at', { ascending: false }).limit(200));
+      return rows.reverse();
+    },
+    async sendMessage(m) { must(await sb.from('messages').insert(m)); },
+    async markRead(threadId) {
+      must(await sb.from('messages').update({ read_at: new Date().toISOString() })
+        .eq('thread_id', threadId).is('read_at', null).neq('sender_id', me.id));
+    },
+    async uploadPhoto(blob) {
+      const path = `${me.household_id}/${uid()}.jpg`;
+      const { error } = await sb.storage.from('chat').upload(path, blob, { contentType: 'image/jpeg' });
+      if (error) throw new Error('Photo upload failed: ' + error.message);
+      return path;
+    },
+    async photoUrls(paths) {
+      const { data, error } = await sb.storage.from('chat').createSignedUrls(paths, 60 * 60 * 24);
+      if (error || !data) return {};
+      return Object.fromEntries(data.filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+    },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
   };
 }
@@ -213,6 +271,11 @@ const state = {
   confirmDeleteList: null,
   error: '',
   toast: '',
+  threadId: null,
+  messages: [],
+  photoUrls: {},
+  sending: false,
+  stickBottom: false,
 };
 let store;
 
@@ -225,6 +288,12 @@ async function loadData() {
   state.tasks = tasks;
   state.members = members;
   state.me = members.find((m) => m.id === state.me?.id) || state.me;
+  const threads = await store.threads();
+  state.threadId = threads[0]?.id || null;
+  state.messages = state.threadId ? await store.messages(state.threadId) : [];
+  const need = [...new Set(state.messages.map((m) => m.attachment_url).filter((x) => x && !state.photoUrls[x]))];
+  if (need.length) Object.assign(state.photoUrls, await store.photoUrls(need));
+  maybeMarkRead();
 }
 
 let refreshTimer;
@@ -252,8 +321,14 @@ function showToast(msg) {
 function render() {
   const root = document.getElementById('app');
   const keep = snapshotInputs(root);
+  const oldChat = root.querySelector('.chat-scroll');
+  const nearBottom = !oldChat || oldChat.scrollHeight - oldChat.scrollTop - oldChat.clientHeight < 80;
+  const oldTop = oldChat ? oldChat.scrollTop : 0;
   root.replaceChildren(...[state.loading ? h('div', { class: 'splash' }, APP) : state.me ? Shell() : SignIn()].flat());
   restoreInputs(root, keep);
+  const chat = root.querySelector('.chat-scroll');
+  if (chat) chat.scrollTop = nearBottom || state.stickBottom ? chat.scrollHeight : oldTop;
+  state.stickBottom = false;
 }
 
 // Keep typed text and focus when the screen redraws (e.g. a live update arrives mid-typing).
@@ -286,12 +361,13 @@ function Shell() {
   const views = { home: HomeView, calendar: CalendarView, todo: TodoView, trips: TripsView, messages: MessagesView, account: SettingsView };
   const view = views[state.route] || HomeView;
   return [
-    h('div', { class: 'shell' },
+    h('div', { class: 'shell route-' + state.route },
       h('nav', { class: 'nav', 'aria-label': 'Main' },
         h('div', { class: 'brand' }, icon('logo', 'icon brand-icon'), h('span', {}, APP)),
         TABS.map(([id, label]) =>
           h('a', { href: '#' + id, class: 'nav-item' + (state.route === id ? ' active' : ''), 'aria-current': state.route === id ? 'page' : null },
-            icon(id), h('span', {}, label))),
+            icon(id), h('span', {}, label),
+            id === 'messages' && unreadCount() ? h('span', { class: 'badge', 'aria-label': `${unreadCount()} unread` }, String(unreadCount())) : null)),
         h('a', { href: '#account', class: 'nav-item nav-settings' + (state.route === 'account' ? ' active' : '') },
           icon('settings'), h('span', {}, 'Settings')),
         h('div', { class: 'nav-me' }, h('i', { class: 'dot', style: `background:${safeColor(state.me.color)}` }), state.me.name),
@@ -374,6 +450,7 @@ function HomeView() {
             h('b', {}, String(theirs.length)), h('span', {}, `assigned to ${other().name}`)) : null,
           h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'either'; } },
             h('b', {}, String(state.tasks.filter((x) => !x.done && !x.assignee).length)), h('span', {}, 'for either of us')))),
+      MessagesCard(),
       Soon('Calendar (coming next)', ['Both Google calendars, side by side', 'Shared “Ours” events', '“Are we both free?” finder']),
       Soon('Trips (coming soon)', ['Itinerary, bookings, packing lists', 'Budget and ideas board']),
     ),
@@ -556,6 +633,10 @@ function TaskEditor() {
           type: 'button', class: 'btn danger-text',
           onclick: () => { state.editing = null; state.tasks = state.tasks.filter((x) => x.id !== t.id); render(); save(() => store.deleteTask(t.id)); },
         }, icon('trash', 'icon tiny'), 'Delete'),
+        h('button', {
+          type: 'button', class: 'btn',
+          onclick: () => { state.editing = null; sendChat({ ref_type: 'task', ref_id: t.id }); location.hash = '#messages'; },
+        }, icon('messages', 'icon tiny'), 'Send to chat'),
         h('button', { class: 'btn primary' }, 'Save'))));
 }
 
@@ -580,14 +661,191 @@ function TripsView() {
       'Budget and an ideas board',
     ])];
 }
+// ----- messages -----
+const unreadCount = () => state.messages.filter((m) => m.sender_id !== state.me?.id && !m.read_at && !m.pending).length;
+
+function maybeMarkRead() {
+  if (state.route !== 'messages' || !state.threadId || !unreadCount()) return;
+  if (document.visibilityState && document.visibilityState !== 'visible') return;
+  const now = new Date().toISOString();
+  state.messages.forEach((m) => { if (m.sender_id !== state.me.id && !m.read_at) m.read_at = now; });
+  save(() => store.markRead(state.threadId));
+}
+
+function dayLabel(iso) {
+  const t = todayISO();
+  if (iso === t) return 'Today';
+  if (iso === addDays(t, -1)) return 'Yesterday';
+  const [y, m, d] = iso.split('-').map(Number);
+  const opts = { weekday: 'long', month: 'long', day: 'numeric' };
+  if (y !== new Date().getFullYear()) opts.year = 'numeric';
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, opts);
+}
+
+function linkify(text) {
+  return text.split(/(https?:\/\/[^\s<]+)/g).map((part, i) =>
+    i % 2 ? h('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part) : part);
+}
+
+function messagePreview(m) {
+  if (m.body) return m.body;
+  if (m.attachment_url) return 'Photo';
+  if (m.ref_type === 'task') return 'Shared a task';
+  return '';
+}
+
+function MessagesCard() {
+  const last = state.messages[state.messages.length - 1];
+  const n = unreadCount();
+  const who = last ? (last.sender_id === state.me.id ? 'You' : state.members.find((x) => x.id === last.sender_id)?.name || '') : '';
+  return Card('Messages',
+    last
+      ? h('a', { href: '#messages', class: 'last-msg' }, h('b', {}, who + ': '), messagePreview(last))
+      : Empty('No messages yet.'),
+    n ? h('p', { class: 'unread-note' }, `${n} unread`) : null,
+    h('a', { href: '#messages', class: 'link' }, 'Open chat →'));
+}
+
+function PhotoView(path) {
+  const url = state.photoUrls[path];
+  if (!url) return h('span', { class: 'photo-loading' }, 'Loading photo…');
+  return h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'photo' },
+    h('img', {
+      src: url, alt: 'Photo',
+      onload: (e) => {
+        const sc = e.target.closest('.chat-scroll');
+        if (sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < e.target.clientHeight + 120) sc.scrollTop = sc.scrollHeight;
+      },
+    }));
+}
+
+function TaskRefCard(m) {
+  const t = state.tasks.find((x) => x.id === m.ref_id);
+  if (!t) return h('div', { class: 'ref-card gone' }, 'This task was deleted');
+  const l = state.lists.find((x) => x.id === t.list_id);
+  const who = state.members.find((x) => x.id === t.assignee);
+  return h('button', { class: 'ref-card', onclick: () => { state.editing = t.id; render(); } },
+    h('span', { class: 'ref-kind' }, icon('todo', 'icon tiny'), l ? l.name : 'Task'),
+    h('span', { class: 'ref-title' + (t.done ? ' done' : '') }, t.title),
+    t.due || who
+      ? h('span', { class: 'ref-meta' }, [t.due ? 'Due ' + fmtDue(t.due) : null, who ? 'for ' + memberName(who) : null].filter(Boolean).join(' · '))
+      : null);
+}
+
+function MessageBubble(m) {
+  const mine = m.sender_id === state.me.id;
+  const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return h('li', { class: 'msg' + (mine ? ' mine' : '') + (m.pending ? ' pending' : '') },
+    h('div', { class: 'bubble-wrap' },
+      m.attachment_url ? PhotoView(m.attachment_url) : null,
+      m.ref_type === 'task' ? TaskRefCard(m) : null,
+      m.body ? h('div', { class: 'bubble' }, linkify(m.body)) : null,
+      h('span', { class: 'msg-time' }, m.pending ? 'Sending…' : time)));
+}
+
 function MessagesView() {
-  return [Header('Messages'),
-    Soon('Coming next', [
-      'One conversation between you two, plus a thread per trip',
-      'Photos and links',
-      'Share a task, event or trip into the chat',
-      'Notifications on both phones',
-    ])];
+  const msgs = state.messages;
+  const items = [];
+  let lastDay = null;
+  for (const m of msgs) {
+    const day = isoDate(new Date(m.created_at));
+    if (day !== lastDay) { items.push(h('li', { class: 'day-sep' }, dayLabel(day))); lastDay = day; }
+    items.push(MessageBubble(m));
+  }
+  const last = msgs[msgs.length - 1];
+  const o = other();
+  return [
+    Header('Messages', o ? `You and ${o.name}` : null),
+    h('div', { class: 'chat' },
+      h('ul', { class: 'chat-scroll', 'aria-live': 'polite' },
+        msgs.length ? items : h('li', { class: 'empty chat-empty' }, 'No messages yet. Say hi.'),
+        last && last.sender_id === state.me.id && last.read_at ? h('li', { class: 'seen' }, 'Seen') : null),
+      Composer()),
+  ];
+}
+
+function Composer() {
+  return h('form', { class: 'composer', onsubmit: sendText },
+    h('label', { class: 'icon-btn attach', title: 'Send a photo' },
+      icon('image'),
+      h('input', { type: 'file', accept: 'image/*', class: 'visually-hidden', 'aria-label': 'Send a photo', onchange: sendPhoto })),
+    h('textarea', {
+      name: 'body', rows: 1, placeholder: state.sending ? 'Sending photo…' : 'Message', 'data-keep': 'chat-input', maxlength: 4000, 'aria-label': 'Message',
+      oninput: (e) => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 140) + 'px'; },
+      onkeydown: (e) => {
+        // Enter sends on computers; on phones Enter adds a new line and the button sends.
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover)').matches) {
+          e.preventDefault();
+          e.target.form.requestSubmit();
+        }
+      },
+    }),
+    h('button', { class: 'btn primary send', 'aria-label': 'Send', disabled: state.sending }, icon('send')));
+}
+
+function sendText(e) {
+  e.preventDefault();
+  const ta = e.target.elements.body;
+  const body = ta.value.trim();
+  if (!body) return;
+  ta.value = '';
+  ta.style.height = '';
+  sendChat({ body });
+}
+
+function sendChat(fields) {
+  if (!state.threadId) { showToast('Chat isn’t ready yet. Try again in a moment.'); return; }
+  const msg = { thread_id: state.threadId, body: '', attachment_url: null, ref_type: null, ref_id: null, ...fields };
+  state.messages = [...state.messages, { ...msg, id: 'tmp-' + uid(), sender_id: state.me.id, read_at: null, created_at: new Date().toISOString(), pending: true }];
+  state.stickBottom = true;
+  render();
+  save(() => store.sendMessage(msg));
+}
+
+async function sendPhoto(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  state.sending = true;
+  render();
+  try {
+    const blob = await shrinkImage(file, store.demo ? 900 : 1600, store.demo ? 0.7 : 0.82);
+    const path = await store.uploadPhoto(blob);
+    state.photoUrls[path] = store.demo ? path : URL.createObjectURL(blob);
+    sendChat({ attachment_url: path });
+  } catch (err) {
+    showToast(err.message || 'Couldn’t send that photo');
+  }
+  state.sending = false;
+  render();
+}
+
+// Resize photos before upload so they send fast and don't fill up storage.
+function shrinkImage(file, max, quality) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * scale);
+      c.height = Math.round(img.naturalHeight * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error('Couldn’t read that photo'))), 'image/jpeg', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Couldn’t read that photo')); };
+    img.src = url;
+  });
+}
+
+function blobToDataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Couldn’t read that photo'));
+    r.readAsDataURL(blob);
+  });
 }
 
 // ----- settings -----
@@ -672,7 +930,8 @@ async function boot() {
   }
   if (store.demo) state.demoMembers = await store.members();
   state.route = routeFromHash();
-  addEventListener('hashchange', () => { state.route = routeFromHash(); state.editing = null; render(); window.scrollTo(0, 0); });
+  addEventListener('hashchange', () => { state.route = routeFromHash(); state.editing = null; state.stickBottom = true; render(); window.scrollTo(0, 0); maybeMarkRead(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleRefresh(); });
   store.subscribe(() => {
     if (store.demo && !state.me) store.members().then((m) => { state.demoMembers = m; render(); });
     scheduleRefresh();
