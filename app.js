@@ -245,6 +245,14 @@ async function makeSupabaseStore() {
       if (error) throw new Error('Photo upload failed: ' + error.message);
       return path;
     },
+    async savePushSubscription(sub) {
+      must(await sb.from('push_subscriptions').upsert(
+        { endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth },
+        { onConflict: 'endpoint' }));
+    },
+    async deletePushSubscription(endpoint) {
+      must(await sb.from('push_subscriptions').delete().eq('endpoint', endpoint));
+    },
     async photoUrls(paths) {
       const { data, error } = await sb.storage.from('chat').createSignedUrls(paths, 60 * 60 * 24);
       if (error || !data) return {};
@@ -276,6 +284,8 @@ const state = {
   photoUrls: {},
   sending: false,
   stickBottom: false,
+  pushOn: false,
+  pushBusy: false,
 };
 let store;
 
@@ -294,6 +304,7 @@ async function loadData() {
   const need = [...new Set(state.messages.map((m) => m.attachment_url).filter((x) => x && !state.photoUrls[x]))];
   if (need.length) Object.assign(state.photoUrls, await store.photoUrls(need));
   maybeMarkRead();
+  updateAppBadge();
 }
 
 let refreshTimer;
@@ -877,6 +888,7 @@ function SettingsView() {
       h('ul', { class: 'members' },
         state.members.map((m) =>
           h('li', {}, h('i', { class: 'dot', style: `background:${safeColor(m.color)}` }), m.name, m.id === state.me.id ? h('span', { class: 'muted' }, ' (you)') : null)))),
+    NotificationsCard(),
     Card('Install on your phone',
       h('p', {}, h('b', {}, 'iPhone: '), 'open this page in Safari, tap Share, then “Add to Home Screen”.'),
       h('p', {}, h('b', {}, 'Android: '), 'open it in Chrome, tap the ⋮ menu, then “Install app”.')),
@@ -930,7 +942,7 @@ async function boot() {
   }
   if (store.demo) state.demoMembers = await store.members();
   state.route = routeFromHash();
-  addEventListener('hashchange', () => { state.route = routeFromHash(); state.editing = null; state.stickBottom = true; render(); window.scrollTo(0, 0); maybeMarkRead(); });
+  addEventListener('hashchange', () => { state.route = routeFromHash(); state.editing = null; state.stickBottom = true; render(); window.scrollTo(0, 0); maybeMarkRead(); updateAppBadge(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleRefresh(); });
   store.subscribe(() => {
     if (store.demo && !state.me) store.members().then((m) => { state.demoMembers = m; render(); });
@@ -938,6 +950,8 @@ async function boot() {
   });
   await startSession();
   registerServiceWorker();
+  listenToServiceWorker();
+  refreshPushState();
 }
 
 function registerServiceWorker() {
@@ -949,3 +963,117 @@ function registerServiceWorker() {
 }
 
 boot();
+
+// ---------- push notifications ----------
+const pushSupported = () =>
+  !DEMO && !!CONFIG.vapidPublicKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+function b64urlToBytes(b64) {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+async function pushRegistration() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg || navigator.serviceWorker.ready;
+}
+
+// On start-up: is this phone subscribed? Re-save it, since phones can change the address.
+async function refreshPushState() {
+  if (!pushSupported() || !state.me) return;
+  try {
+    const reg = await pushRegistration();
+    const sub = await reg.pushManager.getSubscription();
+    state.pushOn = !!sub && Notification.permission === 'granted';
+    if (state.pushOn) await store.savePushSubscription(sub.toJSON());
+  } catch {}
+  render();
+}
+
+async function enablePush() {
+  state.pushBusy = true;
+  render();
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      const reg = await pushRegistration();
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(CONFIG.vapidPublicKey) });
+      await store.savePushSubscription(sub.toJSON());
+      state.pushOn = true;
+      showToast('Notifications are on for this phone');
+    }
+  } catch (e) {
+    showToast('Couldn’t turn on notifications: ' + (e.message || e));
+  }
+  state.pushBusy = false;
+  render();
+}
+
+async function disablePush() {
+  state.pushBusy = true;
+  render();
+  try {
+    const reg = await pushRegistration();
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      await store.deletePushSubscription(sub.endpoint);
+      await sub.unsubscribe();
+    }
+    state.pushOn = false;
+    showToast('Notifications are off for this phone');
+  } catch (e) {
+    showToast('Couldn’t turn off notifications: ' + (e.message || e));
+  }
+  state.pushBusy = false;
+  render();
+}
+
+function NotificationsCard() {
+  if (DEMO) return Card('Notifications', h('p', { class: 'muted' }, 'Message notifications work in the live app, not in demo mode.'));
+  if (!pushSupported()) {
+    return Card('Notifications',
+      h('p', { class: 'muted' }, 'This browser can’t show notifications. On Android, open the app in Chrome and install it (⋮ → Install app), then try again from the installed app.'));
+  }
+  const o = other();
+  if (Notification.permission === 'denied') {
+    return Card('Notifications',
+      h('p', {}, 'Notifications are blocked for this app.'),
+      h('p', { class: 'muted' }, 'To allow them: Android Settings → Apps → Home Base → Notifications. If it isn’t listed there, Chrome → ⋮ → Settings → Site settings → Notifications → allow this site.'));
+  }
+  return Card('Notifications',
+    state.pushOn
+      ? h('p', {}, `On for this phone. You’ll get a notification when ${o ? o.name : 'the other person'} sends a message.`)
+      : h('p', {}, `Get a notification on this phone when ${o ? o.name : 'the other person'} sends a message, even when the app is closed.`),
+    h('div', { class: 'btn-row' },
+      state.pushOn
+        ? h('button', { class: 'btn', disabled: state.pushBusy, onclick: disablePush }, 'Turn off')
+        : h('button', { class: 'btn primary', disabled: state.pushBusy, onclick: enablePush }, state.pushBusy ? 'Turning on…' : 'Turn on notifications')));
+}
+
+function listenToServiceWorker() {
+  try {
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (!e.data) return;
+      if (e.data.type === 'open-chat') location.hash = '#messages';
+      scheduleRefresh();
+    });
+  } catch {}
+}
+
+// Icon badge = unread messages; clear chat banners once the chat is open.
+function updateAppBadge() {
+  const n = unreadCount();
+  try {
+    if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+  } catch {}
+  if (state.route === 'messages' && (!document.visibilityState || document.visibilityState === 'visible')) {
+    try {
+      navigator.serviceWorker.getRegistration()
+        .then((reg) => (reg ? reg.getNotifications({ tag: 'chat' }) : []))
+        .then((list) => list.forEach((x) => x.close()))
+        .catch(() => {});
+    } catch {}
+  }
+}

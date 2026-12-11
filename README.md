@@ -96,3 +96,10 @@ Put the final address back into Supabase's Site URL (step 3) if it changed.
 3. Calendar with Google import
 4. Trips
 5. Polish: recurring tasks, sharing items into chat, two-way Google sync
+
+## Message notifications (Android)
+Push notifications are sent by the `notify-message` Edge Function in `supabase/functions/`,
+triggered by the database whenever a message is saved. Setup steps are in the bottom
+section of `supabase/schema.sql` plus three function secrets (`VAPID_PRIVATE_KEY`,
+`VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `WEBHOOK_SECRET`). Never commit the private key or
+webhook secret to this repository. Each phone turns notifications on in Settings.

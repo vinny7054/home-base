@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline and install on phones.
 // Network first (so updates show right away), cache as fallback.
-const CACHE = 'homebase-v3';
+const CACHE = 'homebase-v5';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './config.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
@@ -30,4 +30,46 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html')))
   );
+});
+
+// ---------- push notifications ----------
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil((async () => {
+    const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const focused = wins.find((c) => c.focused);
+    if (focused) {
+      // App is open on screen: just refresh it, no banner.
+      focused.postMessage({ type: 'refresh' });
+      return;
+    }
+    await self.registration.showNotification(d.title || 'Home Base', {
+      body: d.body || 'New message',
+      icon: 'icons/icon-192.png',
+      badge: 'icons/badge-96.png',
+      tag: 'chat',          // newer messages replace the older banner
+      renotify: true,       // but still buzz for each one
+      data: { url: d.url || './#messages' },
+    });
+    // Icon number where supported (Android draws its own badge from the notification).
+    if (d.unread && 'setAppBadge' in self.navigator) {
+      try { await self.navigator.setAppBadge(d.unread); } catch {}
+    }
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './#messages', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = wins.find((c) => c.url.startsWith(self.registration.scope));
+    if (app) {
+      app.postMessage({ type: 'open-chat' });
+      try { await app.focus(); } catch {}
+      return;
+    }
+    await clients.openWindow(url);
+  })());
 });

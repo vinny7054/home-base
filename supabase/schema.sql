@@ -245,3 +245,41 @@ from public.households h, (values ('Groceries', 1), ('House', 2), ('Errands', 3)
 
 insert into public.threads (household_id, title)
 select id, 'Us' from public.households;
+
+-- =====================================================================
+-- Push notifications (phase 2b)
+-- Replace PASTE-WEBHOOK-SECRET and YOUR-PROJECT-REF before running.
+-- =====================================================================
+create table public.push_subscriptions (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null default public.my_household() references public.households(id) on delete cascade,
+  member_id    uuid not null default public.my_member_id() references public.members(id) on delete cascade,
+  endpoint     text not null unique,
+  p256dh       text not null,
+  auth         text not null,
+  created_at   timestamptz not null default now()
+);
+alter table public.push_subscriptions enable row level security;
+create policy "own push subscriptions" on public.push_subscriptions
+  for all to authenticated
+  using (member_id = public.my_member_id())
+  with check (member_id = public.my_member_id() and household_id = public.my_household());
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+grant all on all tables in schema public to service_role;  -- used by the notify-message function
+
+create extension if not exists pg_net with schema extensions;
+
+create or replace function public.notify_new_message() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform net.http_post(
+    url     := 'https://YOUR-PROJECT-REF.supabase.co/functions/v1/notify-message',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-webhook-secret', 'PASTE-WEBHOOK-SECRET'),
+    body    := jsonb_build_object('record', to_jsonb(new))
+  );
+  return new;
+end $$;
+
+create trigger on_message_insert
+  after insert on public.messages
+  for each row execute function public.notify_new_message();
