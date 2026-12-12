@@ -2616,10 +2616,11 @@ function TripEditor() {
             } catch (err) { showToast(err.message || String(err)); }
             scheduleRefresh();
           } else {
+            const prevStatus = t.status;
             Object.assign(t, row);
             render();
             save(() => store.updateTrip(t.id, row));
-            warnIfPastTrip(t);
+            warnIfPastTrip(t, prevStatus);
           }
         },
       },
@@ -2908,9 +2909,23 @@ function startOnHome() {
 }
 
 // Date pickers start on the current year, so a January trip is easy to save as last January.
-function warnIfPastTrip(t) {
-  if (!t || !t.starts_on || t.status === 'done') return;
+function warnIfPastTrip(t, prevStatus) {
+  if (!t || !t.starts_on) return;
   const end = t.ends_on || t.starts_on;
+  if (t.status === 'done') {
+    // Marked Done, but the trip hasn't finished yet: it would drop off Home and move to Past.
+    if (end < todayISO()) return;
+    const back = prevStatus && prevStatus !== 'done' ? prevStatus : 'booked';
+    showToast(`Heads up: “${t.name}” is marked Done, but it ${t.starts_on > todayISO() ? 'hasn’t happened yet' : 'is still going'}.`, {
+      label: `Change to ${statusLabel(back)}`,
+      run: () => {
+        const tr = state.trips.find((x) => x.id === t.id);
+        if (tr) tr.status = back;
+        save(() => store.updateTrip(t.id, { status: back }));
+      },
+    });
+    return;
+  }
   if (end >= todayISO()) return;
   const bump = (iso) => (iso ? String(Number(iso.slice(0, 4)) + 1) + iso.slice(4) : iso);
   const next = { starts_on: bump(t.starts_on), ends_on: bump(t.ends_on) };
