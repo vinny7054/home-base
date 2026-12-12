@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline and install on phones.
 // Network first (so updates show right away), cache as fallback.
-const CACHE = 'homebase-v9';
+const CACHE = 'homebase-v10';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './config.js',
   './manifest.webmanifest', './gcal.html', './icons/icon-192.png', './icons/icon-512.png',
@@ -22,7 +22,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // never cache Supabase/Google calls
   e.respondWith(
-    fetch(e.request)
+    // cache: 'no-cache' asks GitHub whether the file changed every time, so updates show right away
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));

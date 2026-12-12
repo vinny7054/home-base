@@ -1074,7 +1074,13 @@ async function boot() {
 function registerServiceWorker() {
   try {
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        // A newer version of the app just installed: reload once to use it.
+        if (hadController && !reloaded) { reloaded = true; location.reload(); }
+      });
     }
   } catch {}
 }
