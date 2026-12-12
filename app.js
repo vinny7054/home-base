@@ -65,6 +65,7 @@ const ICONS = {
   trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
   image: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 8.5"/>',
   send: '<path d="M4.5 12 20 4.5 14 20l-3-6.5z"/><path d="m11 13.5 9-9"/>',
+  repeat: '<path d="M17 2.5 20.5 6 17 9.5"/><path d="M3.5 11V9.5A3.5 3.5 0 0 1 7 6h13.5"/><path d="M7 21.5 3.5 18 7 14.5"/><path d="M20.5 13v1.5a3.5 3.5 0 0 1-3.5 3.5H3.5"/>',
   note: '<path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/>',
 };
 const icon = (name, cls = 'icon') =>
@@ -101,6 +102,7 @@ function makeDemoStore() {
         task('l1', 'Eggs'),
         task('l1', 'Lemons', { done: true, done_at: new Date().toISOString() }),
         task('l2', 'Replace furnace filter', { due: t, assignee: 'm1' }),
+        task('l2', 'Take out recycling', { due: addDays(t, 2), repeat_rule: 'FREQ=WEEKLY' }),
         task('l2', 'Book chimney sweep', { due: addDays(t, 5), notes: 'Ask about the cap too.' }),
         task('l3', 'Pick up dry cleaning', { due: t, assignee: 'm2' }),
         task('l3', 'Return library books', { due: addDays(t, -1) }),
@@ -438,10 +440,11 @@ async function save(fn) {
   scheduleRefresh();
 }
 
-function showToast(msg) {
+function showToast(msg, action = null) {
   state.toast = msg;
+  state.toastAction = action;
   render();
-  setTimeout(() => { if (state.toast === msg) { state.toast = ''; render(); } }, 3500);
+  setTimeout(() => { if (state.toast === msg) { state.toast = ''; state.toastAction = null; render(); } }, action ? 6000 : 3500);
 }
 
 // ---------- rendering ----------
@@ -510,7 +513,9 @@ function Shell() {
     state.viewingEvent ? EventDetail() : null,
     state.freeOpen ? FreeTimeSheet() : null,
     DEMO ? h('div', { class: 'demo-badge' }, 'Demo mode') : null,
-    state.toast ? h('div', { class: 'toast', role: 'status' }, state.toast) : null,
+    state.toast ? h('div', { class: 'toast' + (state.toastAction ? ' has-action' : ''), role: 'status' },
+      h('span', {}, state.toast),
+      state.toastAction ? h('button', { class: 'toast-btn', onclick: () => { const a = state.toastAction; state.toast = ''; state.toastAction = null; a.run(); render(); } }, state.toastAction.label) : null) : null,
   ];
 }
 
@@ -616,10 +621,23 @@ function TaskRow(t, showList = false) {
         showList && list ? h('span', { class: 'tag' }, list.name) : null,
         t.due ? h('span', { class: 'tag' + dueCls }, fmtDue(t.due)) : null,
         who ? h('span', { class: 'who' }, h('i', { class: 'dot', style: `background:${safeColor(who.color)}` }), memberName(who)) : null,
+        t.repeat_rule ? h('span', { class: 'tag repeat-tag' }, icon('repeat', 'icon tiny'), repeatLabel(t.repeat_rule)) : null,
         t.notes ? icon('note', 'icon tiny') : null)));
 }
 
 function toggleTask(t) {
+  if (!t.done && t.repeat_rule) {
+    const prev = t.due;
+    const next = nextDue(t.repeat_rule, t.due);
+    t.due = next;
+    render();
+    save(() => store.updateTask(t.id, { due: next }));
+    showToast(`Done. Next: ${fmtDue(next)}`, {
+      label: 'Undo',
+      run: () => { t.due = prev; save(() => store.updateTask(t.id, { due: prev })); },
+    });
+    return;
+  }
   const patch = { done: !t.done, done_at: !t.done ? new Date().toISOString() : null };
   Object.assign(t, patch); // instant feedback
   render();
@@ -736,7 +754,9 @@ function TaskEditor() {
             due: f.get('due') || null,
             assignee: f.get('assignee') || null,
             list_id: f.get('list') || t.list_id,
+            repeat_rule: f.get('repeat') || null,
           };
+          if (patch.repeat_rule && !patch.due) patch.due = todayISO(); // repeating tasks need a date to repeat from
           Object.assign(t, patch);
           state.editing = null;
           render();
@@ -755,6 +775,17 @@ function TaskEditor() {
           h('input', { type: 'date', name: 'due', value: t.due || '', 'data-keep': 'ed-due' })),
         h('label', { class: 'field' }, h('span', {}, 'List'),
           h('select', { name: 'list' }, state.lists.map((l) => h('option', { value: l.id, selected: l.id === t.list_id }, l.name))))),
+      h('label', { class: 'field' }, h('span', {}, 'Repeat'),
+        h('select', {
+            name: 'repeat',
+            onchange: (e) => {
+              // pick a start date automatically if none is set
+              const due = e.target.form.elements.due;
+              if (e.target.value && !due.value) due.value = todayISO();
+            },
+          },
+          REPEATS.map(([v, label]) => h('option', { value: v, selected: (t.repeat_rule || '') === v }, label)),
+          t.repeat_rule && !REPEATS.some(([v]) => v === t.repeat_rule) ? h('option', { value: t.repeat_rule, selected: true }, repeatLabel(t.repeat_rule)) : null)),
       h('fieldset', { class: 'field' },
         h('legend', {}, 'Who'),
         h('div', { class: 'seg-row' },
@@ -2018,4 +2049,56 @@ function weekRangeLabel(ws) {
   const left = a.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
   const right = sameMonth ? String(d2) : b.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
   return `${left} – ${right}, ${y2}`;
+}
+
+// ---------- repeating to-dos ----------
+const REPEATS = [
+  ['', 'Doesn’t repeat'],
+  ['FREQ=DAILY', 'Every day'],
+  ['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', 'Every weekday (Mon–Fri)'],
+  ['FREQ=WEEKLY', 'Every week'],
+  ['FREQ=WEEKLY;INTERVAL=2', 'Every 2 weeks'],
+  ['FREQ=MONTHLY', 'Every month'],
+  ['FREQ=MONTHLY;INTERVAL=3', 'Every 3 months'],
+  ['FREQ=YEARLY', 'Every year'],
+];
+const SHORT_REPEAT = {
+  'FREQ=DAILY': 'Daily', 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR': 'Weekdays', 'FREQ=WEEKLY': 'Weekly',
+  'FREQ=WEEKLY;INTERVAL=2': 'Every 2 weeks', 'FREQ=MONTHLY': 'Monthly', 'FREQ=MONTHLY;INTERVAL=3': 'Every 3 months', 'FREQ=YEARLY': 'Yearly',
+};
+const repeatLabel = (rule) => SHORT_REPEAT[rule] || 'Repeats';
+
+// Next due date after `due` (or today), never on or before today.
+function nextDue(rule, due) {
+  const today = todayISO();
+  const r = Object.fromEntries(String(rule).split(';').map((x) => x.split('=')));
+  const n = Math.max(1, parseInt(r.INTERVAL || '1', 10) || 1);
+  const dow = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getDay(); };
+  const step = (iso) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    switch (r.FREQ) {
+      case 'DAILY': return addDays(iso, n);
+      case 'WEEKLY': {
+        if (r.BYDAY) {
+          const days = r.BYDAY.split(',').map((x) => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'].indexOf(x));
+          let x = iso;
+          for (let i = 0; i < 14; i++) { x = addDays(x, 1); if (days.includes(dow(x))) return x; }
+        }
+        return addDays(iso, 7 * n);
+      }
+      case 'MONTHLY': {
+        const first = new Date(y, m - 1 + n, 1);
+        const dim = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+        return isoDate(new Date(first.getFullYear(), first.getMonth(), Math.min(d, dim)));
+      }
+      case 'YEARLY': {
+        const dim = new Date(y + n, m, 0).getDate();
+        return isoDate(new Date(y + n, m - 1, Math.min(d, dim)));
+      }
+      default: return addDays(iso, 1);
+    }
+  };
+  let next = step(due || today);
+  for (let guard = 0; next <= today && guard < 2000; guard++) next = step(next);
+  return next;
 }

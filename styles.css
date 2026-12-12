@@ -436,3 +436,10 @@ h1, h2 { margin: 0; line-height: 1.2; }
 }
 .pnotes-text:focus { outline: none; }
 @media (min-width: 820px) { .pday { min-height: 180px; } }
+
+/* ---------- repeating to-dos ---------- */
+.repeat-tag { display: inline-flex; align-items: center; gap: 3px; }
+.repeat-tag .icon.tiny { width: 12px; height: 12px; }
+.toast { display: flex; align-items: center; gap: 14px; }
+.toast-btn { border: 0; background: none; color: var(--accent-soft); font-weight: 700; cursor: pointer; padding: 4px 2px; text-decoration: underline; }
+@media (prefers-color-scheme: dark) { .toast-btn { color: var(--accent); } }
