@@ -399,3 +399,40 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .gcal-name { display: flex; flex-direction: column; min-width: 0; }
 .gcal-name b { font-weight: 600; overflow-wrap: anywhere; }
 .ours-toggle { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); cursor: pointer; padding-left: 30px; }
+
+/* ---------- planner week view ---------- */
+.planner { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.pday {
+  display: flex; flex-direction: column; min-height: 150px; min-width: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 8px 6px;
+}
+.pday.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.pday-head { display: flex; align-items: baseline; gap: 6px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.pday-name { font-weight: 700; font-size: 14px; }
+.pday-num { font-size: 13px; color: var(--muted); }
+.pday.today .pday-name, .pday.today .pday-num { color: var(--accent); }
+.pday-add {
+  margin-left: auto; width: 26px; height: 26px; border-radius: 50%; border: 0; background: transparent; color: var(--muted);
+  display: grid; place-items: center; cursor: pointer; padding: 0;
+}
+.pday-add:hover { background: var(--surface-2); color: var(--text); }
+.pday-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.pev {
+  width: 100%; display: flex; gap: 5px; align-items: baseline; text-align: left; cursor: pointer;
+  border: 0; border-left: 3px solid var(--c, var(--muted)); background: color-mix(in srgb, var(--c, var(--muted)) 10%, transparent);
+  border-radius: 4px; padding: 3px 5px; font-size: 13px; line-height: 1.3; min-width: 0;
+}
+.pev.allday { background: color-mix(in srgb, var(--c) 22%, transparent); font-weight: 600; }
+.pev-time { color: var(--muted); font-size: 12px; flex: none; }
+.pev-title { min-width: 0; overflow-wrap: anywhere; }
+.ptask { border-left-color: transparent; background: none; padding-left: 2px; }
+.pbox { flex: none; width: 11px; height: 11px; border: 1.5px solid var(--muted); border-radius: 3px; transform: translateY(1px); }
+.pday-empty { flex: 1; border: 0; background: none; cursor: pointer; min-height: 60px; }
+.pnotes { background: var(--surface); }
+.pnotes-text {
+  flex: 1; width: 100%; min-height: 110px; resize: none; border: 0; padding: 2px 2px; font-size: 14px; line-height: 24px;
+  background: repeating-linear-gradient(to bottom, transparent 0 23px, var(--line) 23px 24px);
+  background-attachment: local;
+}
+.pnotes-text:focus { outline: none; }
+@media (min-width: 820px) { .pday { min-height: 180px; } }

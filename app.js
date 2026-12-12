@@ -206,6 +206,8 @@ function makeDemoStore() {
     async removeFeed() {},
     async syncCalendars() { return { results: [] }; },
     async googleCalendars() { return []; },
+    async weekNote(week) { return { week, body: (db.weekNotes || {})[week] || '' }; },
+    async saveWeekNote(week, body) { db.weekNotes = { ...(db.weekNotes || {}), [week]: body }; save(); },
     async googleAction() { throw new Error('Google Calendar can only be connected in the live app.'); },
     async photoUrls(paths) { return Object.fromEntries(paths.map((x) => [x, x])); },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
@@ -241,6 +243,7 @@ async function makeSupabaseStore() {
           .on('postgres_changes', { event: '*', schema: 'public', table: 'members' }, emit)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, emit)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, emit)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'week_notes' }, emit)
           .subscribe();
       }
       return { me, members };
@@ -298,6 +301,13 @@ async function makeSupabaseStore() {
       return must(await sb.from('calendar_feeds').insert({ name, ics_url: url }).select('id, member_id, name').single());
     },
     async removeFeed(id) { must(await sb.from('calendar_feeds').delete().eq('id', id)); },
+    async weekNote(week) {
+      const row = must(await sb.from('week_notes').select('body').eq('week_start', week).maybeSingle());
+      return { week, body: row ? row.body : '' };
+    },
+    async saveWeekNote(week, body) {
+      must(await sb.from('week_notes').upsert({ week_start: week, body, updated_at: new Date().toISOString() }, { onConflict: 'household_id,week_start' }));
+    },
     async googleCalendars() {
       return must(await sb.from('google_calendars').select('id, member_id, name, as_ours, last_synced_at, last_error, event_count').not('account_id', 'is', null).order('name'));
     },
@@ -362,6 +372,9 @@ const state = {
   calView: 'agenda',
   calMonth: todayISO().slice(0, 7),
   calSelected: todayISO(),
+  calWeek: null,
+  weekNote: null,
+  weekNotesMissing: false,
   agendaDays: 60,
   editingEvent: null,
   draftEvent: null,
@@ -389,7 +402,15 @@ async function loadData() {
   state.members = members;
   state.me = members.find((m) => m.id === state.me?.id) || state.me;
   const range = calRange();
-  const [events, feeds, googleCals] = await Promise.all([store.events(range.from, range.to), store.feeds(), store.googleCalendars()]);
+  const optional = (p, fallback) => p.catch(() => fallback);
+  const week = state.calWeek || weekStartOf(todayISO());
+  const [events, feeds, googleCals, note] = await Promise.all([
+    optional(store.events(range.from, range.to), state.events),
+    optional(store.feeds(), []),
+    optional(store.googleCalendars(), []),
+    store.weekNote(week).then((n) => { state.weekNotesMissing = false; return n; }, () => { state.weekNotesMissing = true; return null; }),
+  ]);
+  if (note) state.weekNote = note;
   state.events = events;
   state.feeds = feeds;
   state.googleCals = googleCals;
@@ -440,8 +461,12 @@ function render() {
 // Keep typed text and focus when the screen redraws (e.g. a live update arrives mid-typing).
 function snapshotInputs(root) {
   const vals = {};
-  root.querySelectorAll('[data-keep]').forEach((el) => { vals[el.dataset.keep] = el.value; });
   const a = document.activeElement;
+  root.querySelectorAll('[data-keep]').forEach((el) => {
+    // "live" fields (shared notes) are only protected while you're typing in them
+    if (el.dataset.keepLive && el !== a) return;
+    vals[el.dataset.keep] = el.value;
+  });
   const focus = a && a.dataset ? a.dataset.keep : null;
   let start = null, end = null;
   try { start = a.selectionStart; end = a.selectionEnd; } catch {}
@@ -1181,7 +1206,7 @@ function loadCalPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(CAL_PREFS_KEY) || '{}');
     if (p.layers) Object.assign(state.layers, p.layers);
-    if (p.calView === 'agenda' || p.calView === 'month') state.calView = p.calView;
+    if (['agenda', 'week', 'month'].includes(p.calView)) state.calView = p.calView;
   } catch {}
 }
 function saveCalPrefs() {
@@ -1319,15 +1344,15 @@ function CalendarView() {
   const [y, m] = state.calMonth.split('-').map(Number);
   const monthName = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   return [
-    Header('Calendar', state.calView === 'month' ? monthName : null),
+    Header('Calendar', state.calView === 'month' ? monthName : state.calView === 'week' ? weekRangeLabel(state.calWeek || weekStartOf(t)) : null),
     h('div', { class: 'cal-toolbar' },
       h('div', { class: 'seg-row cal-seg' },
-        [['agenda', 'Agenda'], ['month', 'Month']].map(([v, label]) =>
+        [['agenda', 'Agenda'], ['week', 'Week'], ['month', 'Month']].map(([v, label]) =>
           h('button', { class: 'seg-btn' + (state.calView === v ? ' active' : ''), onclick: () => { state.calView = v; saveCalPrefs(); render(); } }, label))),
       h('button', { class: 'btn', onclick: () => { state.freeOpen = true; render(); } }, 'Free time'),
-      h('button', { class: 'btn primary', onclick: () => openNewEvent(state.calView === 'month' ? state.calSelected : t) }, icon('plus', 'icon tiny'), 'Event')),
+      h('button', { class: 'btn primary', onclick: () => openNewEvent(state.calView === 'month' ? state.calSelected : state.calView === 'week' && state.calWeek && state.calWeek > t ? state.calWeek : t) }, icon('plus', 'icon tiny'), 'Event')),
     LayerChips(),
-    state.calView === 'month' ? MonthView() : AgendaView(),
+    state.calView === 'month' ? MonthView() : state.calView === 'week' ? WeekView() : AgendaView(),
     !DEMO && (state.feeds.length || state.googleCals.length)
       ? h('p', { class: 'cal-foot muted' }, syncSummary(), ' ',
           h('button', { class: 'link', onclick: syncNow, disabled: state.syncing }, state.syncing ? 'Syncing…' : 'Sync now'))
@@ -1885,4 +1910,106 @@ function GoogleConnectCard() {
             h('li', {}, h('div', { class: 'feed-main' }, h('b', {}, c.name + (c.as_ours ? ' (Ours)' : '')),
               c.last_error ? h('span', { class: 'feed-err' }, c.last_error) : h('span', { class: 'muted' }, `${c.event_count ?? 0} events`)))))
         : h('p', { class: 'muted small' }, `${o.name} hasn’t connected any yet.`)) : null);
+}
+
+// ---------- planner week view ----------
+function weekStartOf(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return isoDate(new Date(y, m - 1, d - dt.getDay())); // Sunday
+}
+
+const shortClock = (d) =>
+  d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    .replace(/:00(?=\s?[AP]M)/i, '').replace(/\s?AM/i, 'a').replace(/\s?PM/i, 'p');
+
+function plannerTime(e, day) {
+  if (e.all_day) return '';
+  const s = new Date(e.starts_at);
+  if (isoDate(s) === day) return shortClock(s);
+  return '…';
+}
+
+function PlannerDay(day, evMap, taskMap, t) {
+  const [y, m, d] = day.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const evs = evMap.get(day) || [];
+  const tasks = taskMap.get(day) || [];
+  return h('section', { class: 'pday' + (day === t ? ' today' : '') },
+    h('header', { class: 'pday-head' },
+      h('span', { class: 'pday-name' }, dt.toLocaleDateString(undefined, { weekday: 'long' })),
+      h('span', { class: 'pday-num' }, String(d)),
+      h('button', { class: 'pday-add', 'aria-label': `Add event on ${dayLabel(day)}`, onclick: () => openNewEvent(day) }, icon('plus', 'icon tiny'))),
+    evs.length || tasks.length
+      ? h('ul', { class: 'pday-list' },
+          evs.map((e) => h('li', {},
+            h('button', {
+                class: 'pev' + (e.all_day ? ' allday' : ''), style: `--c:${eventColor(e)}`,
+                onclick: () => { if (e.source === 'app') state.editingEvent = e.id; else state.viewingEvent = e.id; render(); },
+              },
+              plannerTime(e, day) ? h('span', { class: 'pev-time' }, plannerTime(e, day)) : null,
+              h('span', { class: 'pev-title' }, e.title)))),
+          tasks.map((tk) => h('li', {},
+            h('button', { class: 'pev ptask', onclick: () => { state.editing = tk.id; render(); } },
+              h('span', { class: 'pbox', 'aria-hidden': 'true' }),
+              h('span', { class: 'pev-title' }, tk.title)))))
+      : h('button', { class: 'pday-empty', onclick: () => openNewEvent(day), 'aria-label': `Add event on ${dayLabel(day)}` }, ''));
+}
+
+let weekNoteTimer = null;
+function saveWeekNoteSoon(week, body, now = false) {
+  state.weekNote = { week, body };
+  clearTimeout(weekNoteTimer);
+  const go = () => store.saveWeekNote(week, body).catch((e) => showToast('Couldn’t save notes: ' + (e.message || e)));
+  if (now) go(); else weekNoteTimer = setTimeout(go, 700);
+}
+
+function PlannerNotes(ws) {
+  const note = state.weekNote && state.weekNote.week === ws ? state.weekNote : null;
+  return h('section', { class: 'pday pnotes' },
+    h('header', { class: 'pday-head' }, h('span', { class: 'pday-name' }, 'Notes')),
+    state.weekNotesMissing
+      ? h('p', { class: 'muted small' }, 'Week notes need a one-time database step (see the setup message).')
+      : h('textarea', {
+          class: 'pnotes-text', 'data-keep': 'week-notes-' + ws, 'data-keep-live': '1', 'aria-label': 'Notes for this week',
+          placeholder: 'Notes for this week…', value: note ? note.body : '',
+          oninput: (e) => saveWeekNoteSoon(ws, e.target.value),
+          onblur: (e) => { if (!note || e.target.value !== note.body || weekNoteTimer) saveWeekNoteSoon(ws, e.target.value, true); },
+        }));
+}
+
+function WeekView() {
+  const t = todayISO();
+  if (!state.calWeek) state.calWeek = weekStartOf(t);
+  const ws = state.calWeek;
+  const we = addDays(ws, 6);
+  const evMap = eventsByDay(ws, we);
+  const taskMap = tasksByDay();
+  const go = (weeks) => {
+    state.calWeek = weeks === 0 ? weekStartOf(t) : addDays(ws, 7 * weeks);
+    state.calMonth = state.calWeek.slice(0, 7);
+    scheduleRefresh();
+    render();
+  };
+  const days = [...Array(7)].map((_, i) => addDays(ws, i));
+  return [
+    h('div', { class: 'month-nav' },
+      h('button', { class: 'icon-btn', 'aria-label': 'Previous week', onclick: () => go(-1) }, '‹'),
+      h('button', { class: 'link', onclick: () => go(0) }, ws === weekStartOf(t) ? 'This week' : 'Back to this week'),
+      h('button', { class: 'icon-btn', 'aria-label': 'Next week', onclick: () => go(1) }, '›')),
+    h('div', { class: 'planner' },
+      days.map((d) => PlannerDay(d, evMap, taskMap, t)),
+      PlannerNotes(ws)),
+  ];
+}
+
+function weekRangeLabel(ws) {
+  const we = addDays(ws, 6);
+  const [y1, m1, d1] = ws.split('-').map(Number);
+  const [y2, m2, d2] = we.split('-').map(Number);
+  const a = new Date(y1, m1 - 1, d1), b = new Date(y2, m2 - 1, d2);
+  const sameMonth = m1 === m2 && y1 === y2;
+  const left = a.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+  const right = sameMonth ? String(d2) : b.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+  return `${left} – ${right}, ${y2}`;
 }

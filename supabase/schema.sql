@@ -368,3 +368,20 @@ select cron.schedule(
   );
   $cron$
 );
+
+-- ---------- Week notes (planner week view) ----------
+create table public.week_notes (
+  household_id uuid not null default public.my_household() references public.households(id) on delete cascade,
+  week_start   date not null,                 -- the Sunday of that week
+  body         text not null default '',
+  updated_by   uuid default public.my_member_id() references public.members(id) on delete set null,
+  updated_at   timestamptz not null default now(),
+  primary key (household_id, week_start)
+);
+alter table public.week_notes enable row level security;
+create policy "household access" on public.week_notes
+  for all to authenticated
+  using (household_id = public.my_household())
+  with check (household_id = public.my_household());
+grant select, insert, update, delete on public.week_notes to authenticated;
+alter publication supabase_realtime add table public.week_notes;
