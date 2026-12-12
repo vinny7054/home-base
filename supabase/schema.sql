@@ -385,3 +385,6 @@ create policy "household access" on public.week_notes
   with check (household_id = public.my_household());
 grant select, insert, update, delete on public.week_notes to authenticated;
 alter publication supabase_realtime add table public.week_notes;
+
+-- ---------- Trips (phase 4): live updates between phones ----------
+alter publication supabase_realtime add table public.trips, public.trip_items, public.packing_items;
