@@ -679,7 +679,7 @@ function HomeView() {
   return [
     Header(`${greet}, ${state.me.name}`,
       new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })),
-    editing ? h('p', { class: 'muted small edit-hint' }, 'Use the arrows to move sections, and Hide for ones you don’t need. Only changes this phone.') : null,
+    editing ? h('p', { class: 'muted small edit-hint' }, `Use the arrows to move sections, and Hide for ones you don’t need. Only changes this ${isDesktopLayout() ? 'computer' : 'phone'}.`) : null,
     editing
       ? h('div', { class: 'home-edit-layout' },
           h('div', { class: 'home-edit-controls' },
@@ -3007,15 +3007,38 @@ function warnIfPastTrip(t, prevStatus) {
 }
 
 // Live, shrunken copy of the Home screen shown while editing the layout.
+// Matches the device: a phone preview on phones, a laptop with the computer layout on computers.
+const isDesktopLayout = () => { try { return matchMedia('(min-width: 820px)').matches; } catch { return false; } };
+let previewMqBound = false;
+function bindPreviewResize() {
+  if (previewMqBound) return;
+  previewMqBound = true;
+  try { matchMedia('(min-width: 820px)').addEventListener('change', () => { if (state.homeEditing) render(); }); } catch {}
+}
+
 function HomePreview(layout, greet) {
+  bindPreviewResize();
   const ids = layout.order.filter((id) => HOME_CARDS[id] && !layout.hidden.includes(id));
+  const sections = ids.length
+    ? h('div', { class: 'grid home-grid' }, ids.map((id) => HOME_CARDS[id].render()))
+    : h('p', { class: 'empty' }, 'Everything is hidden.');
+  const header = h('header', { class: 'top' }, h('div', {}, h('h1', {}, `${greet}, ${state.me.name}`)));
+
+  if (isDesktopLayout()) {
+    return h('section', { class: 'home-preview-wrap is-desktop' },
+      h('h3', { class: 'theme-group' }, 'Preview · computer'),
+      h('div', { class: 'laptop', role: 'img', 'aria-label': 'Preview of your Home screen on a computer' },
+        h('div', { class: 'laptop-screen' },
+          h('div', { class: 'preview-zoom pv-desktop', inert: true, 'aria-hidden': 'true' },
+            h('aside', { class: 'pv-side' },
+              h('div', { class: 'pv-brand' }, icon('logo', 'icon brand-icon'), h('span', {}, APP)),
+              TABS.map(([id, label]) => h('div', { class: 'pv-nav' + (id === 'home' ? ' active' : '') }, icon(id), h('span', {}, label)))),
+            h('div', { class: 'pv-main' }, h('div', { class: 'page' }, header, sections)))),
+        h('div', { class: 'laptop-base' })));
+  }
   return h('section', { class: 'home-preview-wrap' },
-    h('h3', { class: 'theme-group' }, 'Preview'),
-    h('div', { class: 'phone-frame', 'aria-label': 'Preview of your Home screen', role: 'img' },
+    h('h3', { class: 'theme-group' }, 'Preview · phone'),
+    h('div', { class: 'phone-frame', role: 'img', 'aria-label': 'Preview of your Home screen on a phone' },
       h('div', { class: 'phone-screen' },
-        h('div', { class: 'preview-zoom', inert: true, 'aria-hidden': 'true' },
-          h('header', { class: 'top' }, h('div', {}, h('h1', {}, `${greet}, ${state.me.name}`))),
-          ids.length
-            ? h('div', { class: 'grid home-grid' }, ids.map((id) => HOME_CARDS[id].render()))
-            : h('p', { class: 'empty' }, 'Everything is hidden.')))));
+        h('div', { class: 'preview-zoom pv-phone', inert: true, 'aria-hidden': 'true' }, header, sections))));
 }

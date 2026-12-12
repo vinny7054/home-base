@@ -696,7 +696,6 @@ h1, h2 { margin: 0; line-height: 1.2; }
 
 /* ---------- Home layout preview ---------- */
 .home-edit-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
-@media (min-width: 700px) { .home-edit-layout { grid-template-columns: minmax(0, 1fr) 230px; align-items: start; } }
 .home-preview-wrap { display: flex; flex-direction: column; align-items: center; }
 .home-preview-wrap .theme-group { align-self: stretch; text-align: center; margin-top: 0; }
 .phone-frame {
@@ -708,6 +707,28 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .phone-screen::-webkit-scrollbar { display: none; }
 .preview-zoom { zoom: 0.5; width: 396px; padding: 0 14px 24px; pointer-events: none; }
 .preview-zoom .top { padding-top: 18px; }
-/* the preview always shows the phone layout, even on a computer */
-.preview-zoom .home-grid { grid-template-columns: minmax(0, 1fr) !important; }
-.preview-zoom .grid > .card:first-child { grid-row: auto; }
+/* phone preview: always the one-column phone layout */
+.pv-phone .home-grid { grid-template-columns: minmax(0, 1fr) !important; }
+.pv-phone .grid > .card:first-child { grid-row: auto; }
+
+/* computer preview: a laptop showing the sidebar + two-column layout */
+.home-preview-wrap.is-desktop { align-items: stretch; }
+.laptop { width: 100%; max-width: 660px; margin: 0 auto; }
+.laptop-screen {
+  border: 12px solid #1c1b22; border-bottom-width: 16px; border-radius: 14px 14px 4px 4px;
+  height: 400px; overflow-y: auto; background: var(--bg); scrollbar-width: none;
+}
+.laptop-screen::-webkit-scrollbar { display: none; }
+.laptop-base { height: 14px; margin: 0 -28px; border-radius: 0 0 14px 14px; background: linear-gradient(#3a3946, #26252e); position: relative; }
+.laptop-base::before { content: ''; position: absolute; left: 50%; top: 0; width: 90px; height: 5px; margin-left: -45px; border-radius: 0 0 6px 6px; background: #1c1b22; }
+.preview-zoom.pv-desktop {
+  zoom: 0.5; width: 1272px; padding: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 744px;
+}
+.pv-side { background: var(--surface); border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
+.pv-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; padding: 4px 12px 20px; font-family: var(--font-head); }
+.pv-brand .brand-icon { color: var(--accent); width: 28px; height: 28px; }
+.pv-nav { display: flex; align-items: center; gap: 12px; font-size: 15px; padding: 10px 12px; border-radius: 10px; color: var(--muted); }
+.pv-nav.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.pv-main { padding: 0 32px 32px; min-width: 0; }
+.pv-main .home-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.pv-main .home-grid > .card:first-child { grid-row: span 2; }
