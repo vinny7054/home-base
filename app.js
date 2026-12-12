@@ -2612,12 +2612,14 @@ function TripEditor() {
               state.trips = [...state.trips, created];
               state.tripTab = 'plan';
               location.hash = '#trip-' + created.id;
+              warnIfPastTrip(created);
             } catch (err) { showToast(err.message || String(err)); }
             scheduleRefresh();
           } else {
             Object.assign(t, row);
             render();
             save(() => store.updateTrip(t.id, row));
+            warnIfPastTrip(t);
           }
         },
       },
@@ -2903,4 +2905,21 @@ function startOnHome() {
     if (type === 'reload' || type === 'back_forward' || fromNotification || pendingGoogle || signingIn) return;
     if (location.hash && location.hash !== '#home') history.replaceState(null, '', location.pathname + '#home');
   } catch {}
+}
+
+// Date pickers start on the current year, so a January trip is easy to save as last January.
+function warnIfPastTrip(t) {
+  if (!t || !t.starts_on || t.status === 'done') return;
+  const end = t.ends_on || t.starts_on;
+  if (end >= todayISO()) return;
+  const bump = (iso) => (iso ? String(Number(iso.slice(0, 4)) + 1) + iso.slice(4) : iso);
+  const next = { starts_on: bump(t.starts_on), ends_on: bump(t.ends_on) };
+  showToast(`Heads up: ${tripWhen(t)}, ${t.starts_on.slice(0, 4)} is in the past.`, {
+    label: `Make it ${next.starts_on.slice(0, 4)}`,
+    run: () => {
+      const tr = state.trips.find((x) => x.id === t.id);
+      if (tr) Object.assign(tr, next);
+      save(() => store.updateTrip(t.id, next));
+    },
+  });
 }
