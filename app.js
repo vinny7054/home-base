@@ -1028,6 +1028,7 @@ function SettingsView() {
               class: 'swatch' + (state.me.color === c ? ' active' : ''), style: `background:${c}`, 'aria-label': `Colour ${c}`,
               onclick: () => { state.me.color = c; render(); save(() => store.updateMe({ color: c })); },
             }))))),
+    ThemeCard(),
     Card('Household',
       h('ul', { class: 'members' },
         state.members.map((m) =>
@@ -2101,4 +2102,61 @@ function nextDue(rule, due) {
   let next = step(due || today);
   for (let guard = 0; next <= today && guard < 2000; guard++) next = step(next);
   return next;
+}
+
+// ---------- themes ----------
+const THEMES = [
+  ['system', 'System', 'basic'], ['light', 'Light', 'basic'], ['dark', 'Dark', 'basic'],
+  ['ocean', 'Ocean', 'basic'], ['forest', 'Forest', 'basic'], ['rose', 'Rose', 'basic'], ['midnight', 'Midnight', 'basic'],
+  ['fantasy', 'Fantasy', 'fun'], ['cyberpunk', 'Cyberpunk', 'fun'], ['cozy', 'Cozy', 'fun'], ['meadow', 'Meadow', 'fun'],
+];
+const THEME_FONTS = {
+  fantasy: 'family=Cinzel:wght@600;700&family=EB+Garamond:wght@400;600',
+  cyberpunk: 'family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700',
+  cozy: 'family=Fraunces:opsz,wght@9..144,600&family=Nunito:wght@400;600;700',
+  meadow: 'family=Kaisei+Decol:wght@500;700&family=Zen+Maru+Gothic:wght@400;500;700',
+};
+const currentTheme = () => document.documentElement.getAttribute('data-theme') || 'system';
+
+function loadThemeFonts(id) {
+  const q = THEME_FONTS[id];
+  if (!q || document.querySelector(`link[data-font="${id}"]`)) return;
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = `https://fonts.googleapis.com/css2?${q}&display=swap`;
+  l.dataset.font = id;
+  document.head.appendChild(l);
+}
+
+function applyTheme(id) {
+  document.documentElement.setAttribute('data-theme', id);
+  try { localStorage.setItem('homebase-theme', id); } catch {}
+  loadThemeFonts(id);
+  try {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#6d28d9');
+  } catch {}
+}
+
+function ThemeCard() {
+  Object.keys(THEME_FONTS).forEach(loadThemeFonts); // so the previews show each theme's lettering
+  const cur = currentTheme();
+  const o = other();
+  const tile = ([id, name]) =>
+    h('button', {
+        class: 'theme-tile' + (cur === id ? ' on' : ''), 'data-theme': id, 'aria-pressed': String(cur === id),
+        onclick: () => { applyTheme(id); render(); },
+      },
+      h('span', { class: 'tt-bg', 'aria-hidden': 'true' },
+        h('span', { class: 'tt-card' },
+          h('span', { class: 'tt-title' }, 'Aa'),
+          h('span', { class: 'tt-line' }),
+          h('span', { class: 'tt-pill' }))),
+      h('span', { class: 'tt-name' }, name));
+  return Card('Theme',
+    h('p', { class: 'muted small' }, `Just for this ${'ontouchstart' in window ? 'phone' : 'device'}${o ? ` — ${o.name} can pick her own` : ''}.`),
+    h('h3', { class: 'theme-group' }, 'Basic'),
+    h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'basic').map(tile)),
+    h('h3', { class: 'theme-group' }, 'Fun'),
+    h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'fun').map(tile)));
 }
