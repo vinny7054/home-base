@@ -553,7 +553,7 @@ function render() {
   const oldChat = root.querySelector('.chat-scroll');
   const nearBottom = !oldChat || oldChat.scrollHeight - oldChat.scrollTop - oldChat.clientHeight < 80;
   const oldTop = oldChat ? oldChat.scrollTop : 0;
-  root.replaceChildren(...[state.loading ? h('div', { class: 'splash' }, APP) : state.me ? Shell() : SignIn()].flat());
+  root.replaceChildren(...[state.loading ? h('div', { class: 'splash' }, APP) : state.me ? Shell() : SignIn()].flat(Infinity).filter((x) => x != null && x !== false));
   restoreInputs(root, keep);
   const chat = root.querySelector('.chat-scroll');
   if (chat) chat.scrollTop = nearBottom || state.stickBottom ? chat.scrollHeight : oldTop;
@@ -680,21 +680,26 @@ function HomeView() {
     Header(`${greet}, ${state.me.name}`,
       new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })),
     editing ? h('p', { class: 'muted small edit-hint' }, 'Use the arrows to move sections, and Hide for ones you don’t need. Only changes this phone.') : null,
-    h('div', { class: 'grid home-grid' + (editing ? ' editing' : '') },
-      ids.map((id, i) => {
-        if (!editing) return HOME_CARDS[id].render();
-        const hidden = layout.hidden.includes(id);
-        return h('div', { class: 'home-item' + (hidden ? ' is-hidden' : '') },
-          h('div', { class: 'home-tools' },
-            h('b', {}, HOME_CARDS[id].name),
-            h('button', { class: 'icon-btn', 'aria-label': `Move ${HOME_CARDS[id].name} up`, disabled: i === 0, onclick: () => moveHomeCard(id, -1) }, '↑'),
-            h('button', { class: 'icon-btn', 'aria-label': `Move ${HOME_CARDS[id].name} down`, disabled: i === ids.length - 1, onclick: () => moveHomeCard(id, 1) }, '↓'),
-            h('button', { class: 'btn small-btn', onclick: () => toggleHomeCard(id) }, hidden ? 'Show' : 'Hide')));
-      })),
     editing
-      ? h('div', { class: 'btn-row home-edit-actions' },
-          h('button', { class: 'btn primary', onclick: () => { state.homeEditing = false; render(); } }, 'Done'),
-          h('button', { class: 'btn', onclick: () => { saveHomeLayout(null); render(); } }, 'Reset'))
+      ? h('div', { class: 'home-edit-layout' },
+          h('div', { class: 'home-edit-controls' },
+            h('div', { class: 'grid home-grid editing' },
+              ids.map((id, i) => {
+                const hidden = layout.hidden.includes(id);
+                return h('div', { class: 'home-item' + (hidden ? ' is-hidden' : '') },
+                  h('div', { class: 'home-tools' },
+                    h('b', {}, HOME_CARDS[id].name),
+                    h('button', { class: 'icon-btn', 'aria-label': `Move ${HOME_CARDS[id].name} up`, disabled: i === 0, onclick: () => moveHomeCard(id, -1) }, '↑'),
+                    h('button', { class: 'icon-btn', 'aria-label': `Move ${HOME_CARDS[id].name} down`, disabled: i === ids.length - 1, onclick: () => moveHomeCard(id, 1) }, '↓'),
+                    h('button', { class: 'btn small-btn', onclick: () => toggleHomeCard(id) }, hidden ? 'Show' : 'Hide')));
+              })),
+            h('div', { class: 'btn-row home-edit-actions' },
+              h('button', { class: 'btn primary', onclick: () => { state.homeEditing = false; render(); } }, 'Done'),
+              h('button', { class: 'btn', onclick: () => { saveHomeLayout(null); render(); } }, 'Reset'))),
+          HomePreview(layout, greet))
+      : h('div', { class: 'grid home-grid' }, ids.map((id) => HOME_CARDS[id].render())),
+    editing
+      ? null
       : h('button', { class: 'link muted home-edit-link', onclick: () => { state.homeEditing = true; render(); window.scrollTo(0, 0); } }, 'Edit Home'),
   ];
 }
@@ -2999,4 +3004,18 @@ function warnIfPastTrip(t, prevStatus) {
       save(() => store.updateTrip(t.id, next));
     },
   });
+}
+
+// Live, shrunken copy of the Home screen shown while editing the layout.
+function HomePreview(layout, greet) {
+  const ids = layout.order.filter((id) => HOME_CARDS[id] && !layout.hidden.includes(id));
+  return h('section', { class: 'home-preview-wrap' },
+    h('h3', { class: 'theme-group' }, 'Preview'),
+    h('div', { class: 'phone-frame', 'aria-label': 'Preview of your Home screen', role: 'img' },
+      h('div', { class: 'phone-screen' },
+        h('div', { class: 'preview-zoom', inert: true, 'aria-hidden': 'true' },
+          h('header', { class: 'top' }, h('div', {}, h('h1', {}, `${greet}, ${state.me.name}`))),
+          ids.length
+            ? h('div', { class: 'grid home-grid' }, ids.map((id) => HOME_CARDS[id].render()))
+            : h('p', { class: 'empty' }, 'Everything is hidden.')))));
 }
