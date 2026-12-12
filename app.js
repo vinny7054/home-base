@@ -1189,6 +1189,7 @@ async function boot() {
     history.replaceState(null, '', location.pathname);
   }
   if (store.demo) state.demoMembers = await store.members();
+  startOnHome();
   state.route = routeFromHash();
   loadCalPrefs();
   addEventListener('hashchange', () => { state.route = routeFromHash(); state.editing = null; state.editingEvent = null; state.viewingEvent = null; state.freeOpen = false; state.editingTrip = null; state.editingItem = null; state.jumpOpen = false; state.searchOpen = false; state.stickBottom = true; render(); window.scrollTo(0, 0); maybeMarkRead(); updateAppBadge(); });
@@ -2885,4 +2886,21 @@ function SearchSheet() {
             upcoming.length ? [h('h3', { class: 'theme-group' }, `Upcoming (${upcoming.length})`), h('ul', { class: 'search-list' }, upcoming.map(row))] : null,
             past.length ? [h('h3', { class: 'theme-group' }, `Past (${past.length})`), h('ul', { class: 'search-list' }, past.map(row))] : null,
           ]));
+}
+
+// A fresh open of the app starts on Home (not the last tab used).
+// Kept: reloads, a tapped message notification, and returning from Google sign-in.
+function startOnHome() {
+  try {
+    const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    const type = nav ? nav.type : 'navigate';
+    const params = new URLSearchParams(location.search);
+    const fromNotification = params.get('from') === 'notification';
+    if (params.has('from')) history.replaceState(null, '', location.pathname + location.hash);
+    let pendingGoogle = false;
+    try { pendingGoogle = !!localStorage.getItem('homebase-gcal-return'); } catch {}
+    const signingIn = /access_token|error_description/.test(location.hash) || params.has('code') || params.has('error_description');
+    if (type === 'reload' || type === 'back_forward' || fromNotification || pendingGoogle || signingIn) return;
+    if (location.hash && location.hash !== '#home') history.replaceState(null, '', location.pathname + '#home');
+  } catch {}
 }

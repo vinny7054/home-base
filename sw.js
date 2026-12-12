@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline and install on phones.
 // Network first (so updates show right away), cache as fallback.
-const CACHE = 'homebase-v14';
+const CACHE = 'homebase-v15';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './config.js',
   './manifest.webmanifest', './gcal.html', './icons/icon-192.png', './icons/icon-512.png',
@@ -62,7 +62,9 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || './#messages', self.registration.scope).href;
+  const target = new URL((e.notification.data && e.notification.data.url) || './#messages', self.registration.scope);
+  target.searchParams.set('from', 'notification'); // tells the app to open this screen, not Home
+  const url = target.href;
   e.waitUntil((async () => {
     const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
     const app = wins.find((c) => c.url.startsWith(self.registration.scope));
