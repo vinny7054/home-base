@@ -38,6 +38,7 @@ Shared lists that stay in sync on both phones.
 - **Repeating tasks** (daily, weekdays, weekly, every 2 weeks, monthly, every 3 months, yearly) that
   move to their next date when ticked, with Undo
 - Filter by Mine / Theirs / Either; send any task into the chat
+- **Daily reminder** notification listing what's due today or overdue, at a time each person picks
 
 ### Trips
 Everything for a trip in one place, from idea to unpacking.
@@ -79,6 +80,7 @@ Each device can be set up its own way.
   - `notify-message`: sends a push notification when a new message is saved
   - `google-calendar`: Connect Google Calendar (read-only), and syncs the chosen calendars every 15 minutes
   - `sync-calendars`: the older way of linking a calendar by its secret iCal address
+  - `task-reminders`: the daily "tasks due" notification, at each person's chosen time
 
 ---
 
@@ -134,6 +136,8 @@ are stored in a folder named after your household.
 3. Deploy `supabase/functions/notify-message/index.ts` as `notify-message` with **Verify JWT** off.
 4. Run the "Push notifications" part of `schema.sql` (it sets up the trigger).
 5. On each phone, install the app, then go to **Settings → Notifications → Turn on**.
+6. For daily task reminders, deploy `supabase/functions/task-reminders/index.ts` as `task-reminders`
+   (Verify JWT off) and run the "Task reminders" part of `schema.sql`.
 
 ### 6. Google Calendar
 1. In Google Cloud, enable the **Google Calendar API** and add the `calendar.readonly` scope to the

@@ -388,3 +388,22 @@ alter publication supabase_realtime add table public.week_notes;
 
 -- ---------- Trips (phase 4): live updates between phones ----------
 alter publication supabase_realtime add table public.trips, public.trip_items, public.packing_items;
+
+-- ---------- Task reminders (daily "due today" notification) ----------
+alter table public.members add column if not exists task_reminders boolean not null default true;
+alter table public.members add column if not exists reminder_hour int not null default 8 check (reminder_hour between 0 and 23);
+alter table public.members add column if not exists timezone text not null default 'America/New_York';
+alter table public.members add column if not exists last_task_reminder date;
+grant update (name, color, task_reminders, reminder_hour, timezone) on public.members to authenticated;
+
+select cron.schedule(
+  'task-reminders',
+  '0 * * * *',
+  $cron$
+  select net.http_post(
+    url     := 'https://YOUR-PROJECT-REF.supabase.co/functions/v1/task-reminders',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-webhook-secret', 'PASTE-WEBHOOK-SECRET'),
+    body    := '{}'::jsonb
+  );
+  $cron$
+);

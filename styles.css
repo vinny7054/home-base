@@ -748,3 +748,9 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .about-list { margin: 6px 0 0; padding-left: 18px; font-size: 14.5px; }
 .about-list li { margin: 5px 0; }
 .about-foot { margin-top: 16px; text-align: center; }
+
+/* ---------- task reminders ---------- */
+.reminder-box { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.reminder-box .theme-group { margin-top: 10px; margin-bottom: 0; }
+.reminder-time { max-width: 220px; }
+.reminder-box .btn { align-self: flex-start; }

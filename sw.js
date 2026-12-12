@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline and install on phones.
 // Network first (so updates show right away), cache as fallback.
-const CACHE = 'homebase-v22';
+const CACHE = 'homebase-v23';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './config.js',
   './manifest.webmanifest', './gcal.html', './icons/icon-192.png', './icons/icon-512.png',
@@ -49,7 +49,7 @@ self.addEventListener('push', (e) => {
       body: d.body || 'New message',
       icon: 'icons/icon-192.png',
       badge: 'icons/badge-96.png',
-      tag: 'chat',          // newer messages replace the older banner
+      tag: d.tag || 'chat', // newer messages replace the older banner (task reminders use their own)
       renotify: true,       // but still buzz for each one
       data: { url: d.url || './#messages' },
     });
@@ -69,7 +69,7 @@ self.addEventListener('notificationclick', (e) => {
     const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
     const app = wins.find((c) => c.url.startsWith(self.registration.scope));
     if (app) {
-      app.postMessage({ type: 'open-chat' });
+      app.postMessage({ type: 'open', hash: target.hash || '#messages' });
       try { await app.focus(); } catch {}
       return;
     }

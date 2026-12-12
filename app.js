@@ -259,6 +259,9 @@ function makeDemoStore() {
     async fileUrl(path) { return path; },
     async saveWeekNote(week, body) { db.weekNotes = { ...(db.weekNotes || {}), [week]: body }; save(); },
     async googleAction() { throw new Error('Google Calendar can only be connected in the live app.'); },
+    async reminderSettings() { return { task_reminders: true, reminder_hour: 8, ...(db.reminders || {}) }; },
+    async saveReminderSettings(patch) { db.reminders = { ...(db.reminders || {}), ...patch }; save(); },
+    async testTaskReminder() { throw new Error('Reminders are sent in the live app, not in demo mode.'); },
     async photoUrls(paths) { return Object.fromEntries(paths.map((x) => [x, x])); },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
     async reset() { db = withTrips(withCal(withChat(seed()))); save(); },
@@ -393,6 +396,19 @@ async function makeSupabaseStore() {
     async googleCalendars() {
       return must(await sb.from('google_calendars').select('id, member_id, name, as_ours, last_synced_at, last_error, event_count').not('account_id', 'is', null).order('name'));
     },
+    async reminderSettings() {
+      return must(await sb.from('members').select('task_reminders, reminder_hour, timezone').eq('id', me.id).single());
+    },
+    async saveReminderSettings(patch) { must(await sb.from('members').update(patch).eq('id', me.id)); },
+    async testTaskReminder() {
+      const { data, error } = await sb.functions.invoke('task-reminders', { body: { action: 'test' } });
+      if (error) {
+        let msg = error.message || 'Test failed';
+        try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch {}
+        throw new Error(msg);
+      }
+      return data;
+    },
     async googleAction(action, body = {}) {
       const { data, error } = await sb.functions.invoke('google-calendar', { body: { action, ...body } });
       if (error) {
@@ -487,6 +503,8 @@ const state = {
   confirmDisconnect: null,
   googleCals: [],
   pushBusy: false,
+  reminders: null,
+  remindersMissing: false,
 };
 let store;
 
@@ -1318,7 +1336,57 @@ async function refreshPushState() {
     state.pushOn = !!sub && Notification.permission === 'granted';
     if (state.pushOn) await store.savePushSubscription(sub.toJSON());
   } catch {}
+  await loadReminders();
   render();
+}
+
+async function loadReminders() {
+  try {
+    state.reminders = await store.reminderSettings();
+    state.remindersMissing = false;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!DEMO && tz && state.reminders.timezone !== tz) {
+      state.reminders.timezone = tz;
+      store.saveReminderSettings({ timezone: tz }).catch(() => {});
+    }
+  } catch {
+    state.reminders = null;
+    state.remindersMissing = true;
+  }
+}
+
+function setReminders(patch) {
+  state.reminders = { ...(state.reminders || {}), ...patch };
+  render();
+  save(() => store.saveReminderSettings(patch));
+}
+
+async function testReminder() {
+  try {
+    const res = await store.testTaskReminder();
+    const r = res && res.result;
+    showToast(r && r.sent ? 'Test reminder sent. Check your notifications.' : `Not sent: ${(r && (r.reason || r.error)) || 'unknown reason'}`);
+  } catch (e) { showToast(e.message || String(e)); }
+}
+
+const hourLabel = (hr) => new Date(2000, 0, 1, hr).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+function TaskReminderSection() {
+  if (state.remindersMissing) return h('p', { class: 'muted small' }, 'Task reminders need a one-time database step (see the setup message).');
+  const r = state.reminders;
+  if (!r) return null;
+  return h('div', { class: 'reminder-box' },
+    h('h3', { class: 'theme-group' }, 'Task reminders'),
+    h('label', { class: 'check-row' },
+      h('input', { type: 'checkbox', checked: !!r.task_reminders, onchange: (e) => setReminders({ task_reminders: e.target.checked }) }),
+      h('span', {}, 'Remind me about to-dos that are due')),
+    r.task_reminders
+      ? h('label', { class: 'field reminder-time' }, h('span', {}, 'Every day at'),
+          h('select', { onchange: (e) => setReminders({ reminder_hour: Number(e.target.value) }) },
+            [...Array(18)].map((_, i) => i + 5).map((hr) => h('option', { value: hr, selected: r.reminder_hour === hr }, hourLabel(hr)))))
+      : null,
+    h('p', { class: 'muted small' }, 'One notification listing what’s due today or overdue, assigned to you or to either of you. Nothing is sent on days with nothing due.'),
+    r.task_reminders ? h('button', { class: 'btn', onclick: testReminder }, 'Send me a test') : null);
 }
 
 async function enablePush() {
@@ -1332,6 +1400,7 @@ async function enablePush() {
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(CONFIG.vapidPublicKey) });
       await store.savePushSubscription(sub.toJSON());
       state.pushOn = true;
+      await loadReminders();
       showToast('Notifications are on for this phone');
     }
   } catch (e) {
@@ -1374,12 +1443,13 @@ function NotificationsCard() {
   }
   return Card('Notifications',
     state.pushOn
-      ? h('p', {}, `On for this phone. You’ll get a notification when ${o ? o.name : 'the other person'} sends a message.`)
+      ? h('p', {}, `On for this phone. You’ll get a notification when ${o ? o.name : 'the other person'} sends a message, and task reminders below.`)
       : h('p', {}, `Get a notification on this phone when ${o ? o.name : 'the other person'} sends a message, even when the app is closed.`),
     h('div', { class: 'btn-row' },
       state.pushOn
         ? h('button', { class: 'btn', disabled: state.pushBusy, onclick: disablePush }, 'Turn off')
-        : h('button', { class: 'btn primary', disabled: state.pushBusy, onclick: enablePush }, state.pushBusy ? 'Turning on…' : 'Turn on notifications')));
+        : h('button', { class: 'btn primary', disabled: state.pushBusy, onclick: enablePush }, state.pushBusy ? 'Turning on…' : 'Turn on notifications')),
+    state.pushOn ? TaskReminderSection() : null);
 }
 
 function listenToServiceWorker() {
@@ -1387,6 +1457,7 @@ function listenToServiceWorker() {
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (!e.data) return;
       if (e.data.type === 'open-chat') location.hash = '#messages';
+      if (e.data.type === 'open' && e.data.hash) location.hash = e.data.hash;
       scheduleRefresh();
     });
   } catch {}
@@ -3070,6 +3141,7 @@ const ABOUT_SECTIONS = [
     'Due dates, notes, and who it’s for: you, her or either',
     'Repeating tasks (daily, weekdays, weekly, monthly, yearly) that move to the next date when ticked, with Undo',
     'Filter by Mine, Hers or Either; send any task into the chat',
+    'A daily reminder notification for what’s due, at the time you choose',
   ] },
   { icon: 'trips', title: 'Trips', intro: 'Everything for a trip in one place, from idea to unpacking.', points: [
     'Plan: a day-by-day itinerary with times and map links',
