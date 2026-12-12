@@ -465,6 +465,7 @@ const state = {
   confirmDeleteTrip: false,
   editingItem: null,
   agendaFrom: null,
+  homeEditing: false,
   jumpOpen: false,
   jumpYear: null,
   searchOpen: false,
@@ -670,32 +671,93 @@ async function signOut() {
 
 // ----- home -----
 function HomeView() {
-  const t = todayISO();
-  const due = state.tasks.filter((x) => !x.done && x.due && x.due <= t).sort(byDue);
-  const mine = state.tasks.filter((x) => !x.done && x.assignee === state.me.id);
-  const theirs = other() ? state.tasks.filter((x) => !x.done && x.assignee === other().id) : [];
   const hr = new Date().getHours();
   const greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const layout = homeLayout();
+  const editing = state.homeEditing;
+  const ids = layout.order.filter((id) => HOME_CARDS[id] && (editing || !layout.hidden.includes(id)));
   return [
     Header(`${greet}, ${state.me.name}`,
       new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })),
-    h('div', { class: 'grid' },
-      Card('Due today and overdue',
-        due.length ? h('ul', { class: 'tasks' }, due.map((x) => TaskRow(x, true))) : Empty('Nothing due today.'),
-        h('a', { href: '#todo', class: 'link' }, 'All lists →')),
-      Card('Open tasks',
-        h('div', { class: 'stats' },
-          h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'mine'; } },
-            h('b', {}, String(mine.length)), h('span', {}, 'assigned to me')),
-          other() ? h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'theirs'; } },
-            h('b', {}, String(theirs.length)), h('span', {}, `assigned to ${other().name}`)) : null,
-          h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'either'; } },
-            h('b', {}, String(state.tasks.filter((x) => !x.done && !x.assignee).length)), h('span', {}, 'for either of us')))),
-      MessagesCard(),
-      TodayCard(),
-      NextTripCard(),
-    ),
+    editing ? h('p', { class: 'muted small edit-hint' }, 'Use the arrows to move sections, and Hide for ones you don’t need. Only changes this phone.') : null,
+    h('div', { class: 'grid home-grid' + (editing ? ' editing' : '') },
+      ids.map((id, i) => {
+        if (!editing) return HOME_CARDS[id].render();
+        const hidden = layout.hidden.includes(id);
+        return h('div', { class: 'home-item' + (hidden ? ' is-hidden' : '') },
+          h('div', { class: 'home-tools' },
+            h('b', {}, HOME_CARDS[id].name),
+            h('button', { class: 'icon-btn', 'aria-label': `Move ${HOME_CARDS[id].name} up`, disabled: i === 0, onclick: () => moveHomeCard(id, -1) }, '↑'),
+            h('button', { class: 'icon-btn', 'aria-label': `Move ${HOME_CARDS[id].name} down`, disabled: i === ids.length - 1, onclick: () => moveHomeCard(id, 1) }, '↓'),
+            h('button', { class: 'btn small-btn', onclick: () => toggleHomeCard(id) }, hidden ? 'Show' : 'Hide')));
+      })),
+    editing
+      ? h('div', { class: 'btn-row home-edit-actions' },
+          h('button', { class: 'btn primary', onclick: () => { state.homeEditing = false; render(); } }, 'Done'),
+          h('button', { class: 'btn', onclick: () => { saveHomeLayout(null); render(); } }, 'Reset'))
+      : h('button', { class: 'link muted home-edit-link', onclick: () => { state.homeEditing = true; render(); window.scrollTo(0, 0); } }, 'Edit Home'),
   ];
+}
+
+function DueCard() {
+  const t = todayISO();
+  const due = state.tasks.filter((x) => !x.done && x.due && x.due <= t).sort(byDue);
+  return Card('Due today and overdue',
+    due.length ? h('ul', { class: 'tasks' }, due.map((x) => TaskRow(x, true))) : Empty('Nothing due today.'),
+    h('a', { href: '#todo', class: 'link' }, 'All lists →'));
+}
+
+function OpenTasksCard() {
+  const mine = state.tasks.filter((x) => !x.done && x.assignee === state.me.id);
+  const theirs = other() ? state.tasks.filter((x) => !x.done && x.assignee === other().id) : [];
+  return Card('Open tasks',
+    h('div', { class: 'stats' },
+      h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'mine'; } },
+        h('b', {}, String(mine.length)), h('span', {}, 'assigned to me')),
+      other() ? h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'theirs'; } },
+        h('b', {}, String(theirs.length)), h('span', {}, `assigned to ${other().name}`)) : null,
+      h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'either'; } },
+        h('b', {}, String(state.tasks.filter((x) => !x.done && !x.assignee).length)), h('span', {}, 'for either of us'))));
+}
+
+// ----- customisable Home layout (saved on this device) -----
+const HOME_CARDS = {
+  due: { name: 'Due today and overdue', render: () => DueCard() },
+  today: { name: 'Today’s calendar', render: () => TodayCard() },
+  open: { name: 'Open tasks', render: () => OpenTasksCard() },
+  messages: { name: 'Messages', render: () => MessagesCard() },
+  trip: { name: 'Next trip', render: () => NextTripCard() },
+};
+const HOME_DEFAULT = ['due', 'open', 'messages', 'today', 'trip'];
+const HOME_KEY = 'homebase-home-layout';
+
+function homeLayout() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(HOME_KEY) || 'null'); } catch {}
+  const order = (saved && Array.isArray(saved.order) ? saved.order : []).filter((id) => HOME_CARDS[id]);
+  for (const id of HOME_DEFAULT) if (!order.includes(id)) order.push(id); // new sections appear at the end
+  const hidden = (saved && Array.isArray(saved.hidden) ? saved.hidden : []).filter((id) => HOME_CARDS[id]);
+  return { order, hidden };
+}
+function saveHomeLayout(layout) {
+  try {
+    if (layout) localStorage.setItem(HOME_KEY, JSON.stringify(layout));
+    else localStorage.removeItem(HOME_KEY);
+  } catch {}
+}
+function moveHomeCard(id, dir) {
+  const l = homeLayout();
+  const i = l.order.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= l.order.length) return;
+  [l.order[i], l.order[j]] = [l.order[j], l.order[i]];
+  saveHomeLayout(l);
+  render();
+}
+function toggleHomeCard(id) {
+  const l = homeLayout();
+  l.hidden = l.hidden.includes(id) ? l.hidden.filter((x) => x !== id) : [...l.hidden, id];
+  saveHomeLayout(l);
+  render();
 }
 
 // ----- to-do -----
@@ -1192,7 +1254,7 @@ async function boot() {
   startOnHome();
   state.route = routeFromHash();
   loadCalPrefs();
-  addEventListener('hashchange', () => { state.route = routeFromHash(); state.editing = null; state.editingEvent = null; state.viewingEvent = null; state.freeOpen = false; state.editingTrip = null; state.editingItem = null; state.jumpOpen = false; state.searchOpen = false; state.stickBottom = true; render(); window.scrollTo(0, 0); maybeMarkRead(); updateAppBadge(); });
+  addEventListener('hashchange', () => { state.route = routeFromHash(); state.editing = null; state.editingEvent = null; state.viewingEvent = null; state.freeOpen = false; state.editingTrip = null; state.editingItem = null; state.jumpOpen = false; state.searchOpen = false; state.homeEditing = false; state.stickBottom = true; render(); window.scrollTo(0, 0); maybeMarkRead(); updateAppBadge(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleRefresh(); });
   store.subscribe(() => {
     if (store.demo && !state.me) store.members().then((m) => { state.demoMembers = m; render(); });
