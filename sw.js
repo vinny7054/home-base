@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline and install on phones.
 // Network first (so updates show right away), cache as fallback.
-const CACHE = 'homebase-v5';
+const CACHE = 'homebase-v6';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './config.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',

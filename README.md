@@ -103,3 +103,9 @@ triggered by the database whenever a message is saved. Setup steps are in the bo
 section of `supabase/schema.sql` plus four function secrets (`VAPID_PRIVATE_KEY`,
 `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `WEBHOOK_SECRET`). Never commit the private key or
 webhook secret to this repository. Each phone turns notifications on in Settings.
+
+## Calendar (Google import)
+Each person links their Google calendars in **Settings → Google calendars** using the
+calendar's *Secret address in iCal format*. The `sync-calendars` Edge Function imports them
+every 15 minutes (scheduled by pg_cron) and on **Sync now**. Its source is `ics.js` +
+`server.part.js`; run `build.sh` to regenerate the single-file `index.ts` for the Supabase editor.

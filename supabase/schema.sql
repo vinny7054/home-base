@@ -283,3 +283,52 @@ end $$;
 create trigger on_message_insert
   after insert on public.messages
   for each row execute function public.notify_new_message();
+
+-- =====================================================================
+-- ---------- Calendar: linked Google calendars (phase 3) ----------
+create table public.calendar_feeds (
+  id             uuid primary key default gen_random_uuid(),
+  household_id   uuid not null default public.my_household() references public.households(id) on delete cascade,
+  member_id      uuid not null default public.my_member_id() references public.members(id) on delete cascade,
+  name           text not null,
+  ics_url        text not null,           -- secret address; only the server can read it back
+  visible        boolean not null default true,
+  last_synced_at timestamptz,
+  last_error     text,
+  event_count    int,
+  created_at     timestamptz not null default now()
+);
+alter table public.calendar_feeds enable row level security;
+create policy "household sees calendar names" on public.calendar_feeds
+  for select to authenticated using (household_id = public.my_household());
+create policy "add own calendars" on public.calendar_feeds
+  for insert to authenticated with check (member_id = public.my_member_id() and household_id = public.my_household());
+create policy "edit own calendars" on public.calendar_feeds
+  for update to authenticated using (member_id = public.my_member_id()) with check (member_id = public.my_member_id());
+create policy "remove own calendars" on public.calendar_feeds
+  for delete to authenticated using (member_id = public.my_member_id());
+revoke all on public.calendar_feeds from authenticated, anon;
+grant select (id, household_id, member_id, name, visible, last_synced_at, last_error, event_count, created_at) on public.calendar_feeds to authenticated;
+grant insert (name, ics_url) on public.calendar_feeds to authenticated;
+grant update (name, ics_url, visible) on public.calendar_feeds to authenticated;
+grant delete on public.calendar_feeds to authenticated;
+grant all on public.calendar_feeds to service_role;
+
+alter table public.events add column if not exists feed_id uuid references public.calendar_feeds(id) on delete cascade;
+alter table public.events add column if not exists source_uid text;
+create index if not exists events_feed_idx on public.events (feed_id);
+alter publication supabase_realtime add table public.events;
+
+-- Re-import every 15 minutes.
+create extension if not exists pg_cron;
+select cron.schedule(
+  'sync-calendars',
+  '*/15 * * * *',
+  $cron$
+  select net.http_post(
+    url     := 'https://YOUR-PROJECT-REF.supabase.co/functions/v1/sync-calendars',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-webhook-secret', 'PASTE-WEBHOOK-SECRET'),
+    body    := '{}'::jsonb
+  );
+  $cron$
+);
