@@ -66,6 +66,7 @@ const ICONS = {
   image: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 8.5"/>',
   send: '<path d="M4.5 12 20 4.5 14 20l-3-6.5z"/><path d="m11 13.5 9-9"/>',
   repeat: '<path d="M17 2.5 20.5 6 17 9.5"/><path d="M3.5 11V9.5A3.5 3.5 0 0 1 7 6h13.5"/><path d="M7 21.5 3.5 18 7 14.5"/><path d="M20.5 13v1.5a3.5 3.5 0 0 1-3.5 3.5H3.5"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   note: '<path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/>',
 };
 const icon = (name, cls = 'icon') =>
@@ -229,6 +230,10 @@ function makeDemoStore() {
     async syncCalendars() { return { results: [] }; },
     async googleCalendars() { return []; },
     async weekNote(week) { return { week, body: (db.weekNotes || {})[week] || '' }; },
+    async searchEvents(q) {
+      const n = q.toLowerCase();
+      return db.events.filter((e) => e.title.toLowerCase().includes(n) || (e.location || '').toLowerCase().includes(n)).map((e) => ({ ...e }));
+    },
     async trips() { return (db.trips || []).map((x) => ({ ...x })); },
     async createTrip(t) { const row = { id: uid(), created_at: new Date().toISOString(), ...t }; db.trips = [...(db.trips || []), row]; save(); return { ...row }; },
     async updateTrip(id, patch) { const t = (db.trips || []).find((x) => x.id === id); if (t) Object.assign(t, patch); save(); },
@@ -348,6 +353,11 @@ async function makeSupabaseStore() {
       return must(await sb.from('calendar_feeds').insert({ name, ics_url: url }).select('id, member_id, name').single());
     },
     async removeFeed(id) { must(await sb.from('calendar_feeds').delete().eq('id', id)); },
+    async searchEvents(q) {
+      const pat = '%' + q.replace(/[%_,()]/g, ' ').trim() + '%';
+      return must(await sb.from('events').select('id, owner_id, source, feed_id, title, starts_at, ends_at, all_day, location, notes')
+        .or(`title.ilike.${pat},location.ilike.${pat}`).order('starts_at').limit(300));
+    },
     async trips() { return must(await sb.from('trips').select('*').order('starts_on', { nullsFirst: false })); },
     async createTrip(t) { return must(await sb.from('trips').insert(t).select().single()); },
     async updateTrip(id, patch) { must(await sb.from('trips').update(patch).eq('id', id)); },
@@ -454,6 +464,13 @@ const state = {
   editingTrip: null,
   confirmDeleteTrip: false,
   editingItem: null,
+  agendaFrom: null,
+  jumpOpen: false,
+  jumpYear: null,
+  searchOpen: false,
+  searchQ: '',
+  searchResults: null,
+  searching: false,
   agendaDays: 60,
   editingEvent: null,
   draftEvent: null,
@@ -595,6 +612,8 @@ function Shell() {
     state.freeOpen ? FreeTimeSheet() : null,
     state.editingTrip ? TripEditor() : null,
     state.editingItem ? ItemEditor() : null,
+    state.jumpOpen ? JumpSheet() : null,
+    state.searchOpen ? SearchSheet() : null,
     DEMO ? h('div', { class: 'demo-badge' }, 'Demo mode') : null,
     state.toast ? h('div', { class: 'toast' + (state.toastAction ? ' has-action' : ''), role: 'status' },
       h('span', {}, state.toast),
@@ -1172,7 +1191,7 @@ async function boot() {
   if (store.demo) state.demoMembers = await store.members();
   state.route = routeFromHash();
   loadCalPrefs();
-  addEventListener('hashchange', () => { state.route = routeFromHash(); state.editing = null; state.editingEvent = null; state.viewingEvent = null; state.freeOpen = false; state.editingTrip = null; state.editingItem = null; state.stickBottom = true; render(); window.scrollTo(0, 0); maybeMarkRead(); updateAppBadge(); });
+  addEventListener('hashchange', () => { state.route = routeFromHash(); state.editing = null; state.editingEvent = null; state.viewingEvent = null; state.freeOpen = false; state.editingTrip = null; state.editingItem = null; state.jumpOpen = false; state.searchOpen = false; state.stickBottom = true; render(); window.scrollTo(0, 0); maybeMarkRead(); updateAppBadge(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleRefresh(); });
   store.subscribe(() => {
     if (store.demo && !state.me) store.members().then((m) => { state.demoMembers = m; render(); });
@@ -1338,9 +1357,10 @@ function calRange() {
   const [y, m] = state.calMonth.split('-').map(Number);
   const monthStart = new Date(y, m - 1, 1).getTime();
   const monthEnd = new Date(y, m, 1).getTime();
+  const af = state.agendaFrom ? new Date(state.agendaFrom + 'T00:00:00').getTime() : now;
   return {
-    from: new Date(Math.min(now - 60 * DAY, monthStart - 7 * DAY)).toISOString(),
-    to: new Date(Math.max(now + (state.agendaDays + 7) * DAY, monthEnd + 14 * DAY)).toISOString(),
+    from: new Date(Math.min(now - 60 * DAY, monthStart - 7 * DAY, af - 2 * DAY)).toISOString(),
+    to: new Date(Math.max(now + (state.agendaDays + 7) * DAY, monthEnd + 14 * DAY, af + (state.agendaDays + 7) * DAY)).toISOString(),
   };
 }
 const DAY = 86400000;
@@ -1464,11 +1484,12 @@ function CalendarView() {
   const [y, m] = state.calMonth.split('-').map(Number);
   const monthName = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   return [
-    Header('Calendar', state.calView === 'month' ? monthName : state.calView === 'week' ? weekRangeLabel(state.calWeek || weekStartOf(t)) : null),
+    Header('Calendar'),
     h('div', { class: 'cal-toolbar' },
       h('div', { class: 'seg-row cal-seg' },
         [['agenda', 'Agenda'], ['week', 'Week'], ['month', 'Month']].map(([v, label]) =>
           h('button', { class: 'seg-btn' + (state.calView === v ? ' active' : ''), onclick: () => { state.calView = v; saveCalPrefs(); render(); } }, label))),
+      h('button', { class: 'btn icon-only', 'aria-label': 'Search events', title: 'Search events', onclick: () => { state.searchOpen = true; render(); setTimeout(() => focusKeep('cal-search'), 30); } }, icon('search')),
       h('button', { class: 'btn', onclick: () => { state.freeOpen = true; render(); } }, 'Free time'),
       h('button', { class: 'btn primary', onclick: () => openNewEvent(state.calView === 'month' ? state.calSelected : state.calView === 'week' && state.calWeek && state.calWeek > t ? state.calWeek : t) }, icon('plus', 'icon tiny'), 'Event')),
     LayerChips(),
@@ -1490,22 +1511,27 @@ function syncSummary() {
 }
 
 function AgendaView() {
-  const from = todayISO(), to = addDays(from, state.agendaDays);
+  const today = todayISO();
+  const from = state.agendaFrom || today, to = addDays(from, state.agendaDays);
+  const shift = (days) => { state.agendaFrom = addDays(from, days); if (state.agendaFrom === today) state.agendaFrom = null; scheduleRefresh(); render(); };
   const evMap = eventsByDay(from, to);
   const taskMap = tasksByDay();
   // Overdue to-dos show under today.
-  if (state.layers.tasks) {
+  if (state.layers.tasks && from === today) {
     const late = state.tasks.filter((x) => !x.done && x.due && x.due < from);
     if (late.length) taskMap.set(from, [...late, ...(taskMap.get(from) || [])]);
   }
   const days = [...new Set([...evMap.keys(), ...[...taskMap.keys()].filter((d) => d >= from && d <= to)])].sort();
   if (!days.includes(from)) days.unshift(from);
+  const [fy] = from.split('-').map(Number);
+  const navLabel = from === today ? 'From today' : `From ${shortDate(from)}${fy !== new Date().getFullYear() ? ', ' + fy : ''}`;
   return h('div', { class: 'agenda' },
+    PeriodNav(navLabel, () => shift(-28), () => shift(28), from !== today, 'Earlier', 'Later'),
     days.map((d) =>
-      h('section', { class: 'agenda-day' + (d === from ? ' today' : '') },
+      h('section', { class: 'agenda-day' + (d === today ? ' today' : '') },
         h('h2', { class: 'agenda-date' },
-          h('span', {}, d === from ? 'Today' : d === addDays(from, 1) ? 'Tomorrow' : dayLabel(d)),
-          d === from || d === addDays(from, 1) ? h('span', { class: 'muted' }, dayLabel(d) === 'Today' ? longDate(d) : longDate(d)) : null),
+          h('span', {}, d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : dayLabel(d)),
+          d === today || d === addDays(today, 1) ? h('span', { class: 'muted' }, longDate(d)) : null),
         (evMap.get(d) || []).length || (taskMap.get(d) || []).length
           ? DayItems(d, evMap, taskMap)
           : h('p', { class: 'empty small' }, 'Nothing planned.'))),
@@ -1558,10 +1584,7 @@ function MonthView() {
   }
   const sel = state.calSelected && state.calSelected >= gridStart && state.calSelected <= gridEnd ? state.calSelected : null;
   return [
-    h('div', { class: 'month-nav' },
-      h('button', { class: 'icon-btn', 'aria-label': 'Previous month', onclick: () => go(-1) }, '‹'),
-      h('button', { class: 'link', onclick: () => { state.calMonth = t.slice(0, 7); state.calSelected = t; scheduleRefresh(); render(); } }, 'Today'),
-      h('button', { class: 'icon-btn', 'aria-label': 'Next month', onclick: () => go(1) }, '›')),
+    PeriodNav(new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), () => go(-1), () => go(1), state.calMonth !== t.slice(0, 7), 'Previous month', 'Next month'),
     h('div', { class: 'month' },
       wd.map((x) => h('span', { class: 'mwd' }, x)),
       cells),
@@ -2113,10 +2136,7 @@ function WeekView() {
   };
   const days = [...Array(7)].map((_, i) => addDays(ws, i));
   return [
-    h('div', { class: 'month-nav' },
-      h('button', { class: 'icon-btn', 'aria-label': 'Previous week', onclick: () => go(-1) }, '‹'),
-      h('button', { class: 'link', onclick: () => go(0) }, ws === weekStartOf(t) ? 'This week' : 'Back to this week'),
-      h('button', { class: 'icon-btn', 'aria-label': 'Next week', onclick: () => go(1) }, '›')),
+    PeriodNav(weekRangeLabel(ws), () => go(-1), () => go(1), ws !== weekStartOf(t), 'Previous week', 'Next week'),
     h('div', { class: 'planner' },
       days.map((d) => PlannerDay(d, evMap, taskMap, t)),
       PlannerNotes(ws)),
@@ -2742,4 +2762,127 @@ function TripRefCard(m) {
     h('span', { class: 'ref-kind' }, icon('trips', 'icon tiny'), 'Trip'),
     h('span', { class: 'ref-title' }, t.name),
     h('span', { class: 'ref-meta' }, [t.destination, tripWhen(t), tripCountdown(t)].filter(Boolean).join(' · ')));
+}
+
+// ---------- calendar: jump to any month, search ----------
+function PeriodNav(label, onPrev, onNext, showToday, prevLabel = 'Earlier', nextLabel = 'Later') {
+  return h('div', { class: 'month-nav' },
+    h('button', { class: 'icon-btn', 'aria-label': prevLabel, onclick: onPrev }, '‹'),
+    h('div', { class: 'nav-mid' },
+      h('button', { class: 'jump-btn', onclick: openJump, 'aria-label': `${label}. Choose another month` }, label, h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾')),
+      showToday ? h('button', { class: 'link today-link', onclick: () => jumpTo(todayISO()) }, 'Today') : null),
+    h('button', { class: 'icon-btn', 'aria-label': nextLabel, onclick: onNext }, '›'));
+}
+
+function currentViewMonth() {
+  const t = todayISO();
+  if (state.calView === 'month') return state.calMonth;
+  if (state.calView === 'week') return addDays(state.calWeek || weekStartOf(t), 3).slice(0, 7);
+  return (state.agendaFrom || t).slice(0, 7);
+}
+
+function openJump() {
+  state.jumpYear = Number(currentViewMonth().slice(0, 4));
+  state.jumpOpen = true;
+  render();
+}
+
+function jumpTo(iso) {
+  state.jumpOpen = false;
+  state.calMonth = iso.slice(0, 7);
+  state.calSelected = iso;
+  state.calWeek = weekStartOf(iso);
+  state.agendaFrom = iso === todayISO() ? null : iso;
+  scheduleRefresh();
+  render();
+  window.scrollTo(0, 0);
+}
+
+function JumpSheet() {
+  const close = () => { state.jumpOpen = false; render(); };
+  const y = state.jumpYear;
+  const cur = currentViewMonth();
+  const nowMonth = todayISO().slice(0, 7);
+  return h('div', { class: 'sheet-backdrop', onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Go to month' },
+      h('div', { class: 'sheet-head' },
+        h('h2', {}, 'Go to'),
+        h('button', { type: 'button', class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, icon('x'))),
+      h('div', { class: 'year-row' },
+        h('button', { class: 'icon-btn', 'aria-label': 'Previous year', onclick: () => { state.jumpYear--; render(); } }, '‹'),
+        h('b', { class: 'year-label' }, String(y)),
+        h('button', { class: 'icon-btn', 'aria-label': 'Next year', onclick: () => { state.jumpYear++; render(); } }, '›')),
+      h('div', { class: 'month-pick' },
+        [...Array(12)].map((_, i) => {
+          const key = `${y}-${pad2(i + 1)}`;
+          return h('button', {
+              class: 'mp' + (key === cur ? ' on' : '') + (key === nowMonth ? ' now' : ''),
+              onclick: () => jumpTo(key === nowMonth ? todayISO() : `${key}-01`),
+            }, new Date(y, i, 1).toLocaleDateString(undefined, { month: 'short' }));
+        })),
+      h('label', { class: 'field' }, h('span', {}, 'Or pick a date'),
+        h('input', { type: 'date', onchange: (e) => { if (e.target.value) jumpTo(e.target.value); } })),
+      h('div', { class: 'sheet-actions' },
+        h('span', {}),
+        h('button', { class: 'btn primary', onclick: () => jumpTo(todayISO()) }, 'Today'))));
+}
+
+async function runSearch(e) {
+  e.preventDefault();
+  const q = e.target.elements.q.value.trim();
+  state.searchQ = q;
+  if (q.length < 2) { state.searchResults = null; render(); return; }
+  state.searching = true;
+  render();
+  try {
+    const found = await store.searchEvents(q);
+    const n = q.toLowerCase();
+    const trips = tripEvents().filter((x) => x.title.toLowerCase().includes(n) || (x.location || '').toLowerCase().includes(n));
+    state.searchResults = [...found, ...trips].filter((x) => state.layers[ownerKey(x)]);
+  } catch (err) {
+    showToast('Search failed: ' + (err.message || err));
+    state.searchResults = [];
+  }
+  state.searching = false;
+  render();
+}
+
+function SearchSheet() {
+  const close = () => { state.searchOpen = false; render(); };
+  const res = state.searchResults;
+  const today = todayISO();
+  const dayOf = (e) => (e.all_day ? e.starts_at.slice(0, 10) : isoDate(new Date(e.starts_at)));
+  const upcoming = res ? res.filter((e) => dayOf(e) >= today).sort((a, b) => a.starts_at.localeCompare(b.starts_at)) : [];
+  const past = res ? res.filter((e) => dayOf(e) < today).sort((a, b) => b.starts_at.localeCompare(a.starts_at)) : [];
+  const row = (e) => {
+    const d = dayOf(e);
+    const [yy] = d.split('-').map(Number);
+    return h('li', {},
+      h('button', {
+          class: 'search-hit',
+          onclick: () => { state.searchOpen = false; jumpTo(d); if (state.calView === 'agenda') state.agendaFrom = d === today ? null : d; },
+        },
+        h('span', { class: 'ev-bar', style: `background:${eventColor(e)}` }),
+        h('span', { class: 'hit-date' },
+          h('b', {}, shortDate(d)),
+          h('span', { class: 'muted' }, yy !== new Date().getFullYear() ? String(yy) : new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'short' }))),
+        h('span', { class: 'ev-main' },
+          h('span', { class: 'ev-title' }, e.title),
+          h('span', { class: 'ev-sub' }, [eventTimeLabel(e, d), ownerLabel(e), e.location].filter(Boolean).join(' · ')))));
+  };
+  return h('div', { class: 'sheet-backdrop', onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h('div', { class: 'sheet search-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search events' },
+      h('div', { class: 'sheet-head' },
+        h('h2', {}, 'Search events'),
+        h('button', { type: 'button', class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, icon('x'))),
+      h('form', { class: 'add-task', onsubmit: runSearch },
+        h('input', { name: 'q', type: 'search', placeholder: 'e.g. dentist, Mom, Disney', value: state.searchQ, 'data-keep': 'cal-search', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Search events' }),
+        h('button', { class: 'btn primary', 'aria-label': 'Search' }, icon('search'))),
+      state.searching ? h('p', { class: 'muted' }, 'Searching…')
+        : res == null ? h('p', { class: 'muted small' }, 'Searches every event, past and upcoming, by name or place. Tap a result to jump to that date.')
+        : !res.length ? h('p', { class: 'empty' }, `No events match “${state.searchQ}”.`)
+        : [
+            upcoming.length ? [h('h3', { class: 'theme-group' }, `Upcoming (${upcoming.length})`), h('ul', { class: 'search-list' }, upcoming.map(row))] : null,
+            past.length ? [h('h3', { class: 'theme-group' }, `Past (${past.length})`), h('ul', { class: 'search-list' }, past.map(row))] : null,
+          ]));
 }
