@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connecting Google Calendar…</title>
+</head>
+<body style="font-family: system-ui, sans-serif; padding: 24px; color: #555;">
+  Connecting Google Calendar…
+  <script>
+    // Google sends you back here after you allow access. Hand the result to the app.
+    (function () {
+      var p = new URLSearchParams(location.search);
+      try {
+        localStorage.setItem('homebase-gcal-return', JSON.stringify({
+          code: p.get('code'), state: p.get('state'), error: p.get('error'), scope: p.get('scope'), at: Date.now()
+        }));
+      } catch (e) {}
+      location.replace('./#account');
+    })();
+  </script>
+</body>
+</html>

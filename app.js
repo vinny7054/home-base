@@ -205,6 +205,8 @@ function makeDemoStore() {
     async addFeed() { throw new Error('Google calendars can only be linked in the live app.'); },
     async removeFeed() {},
     async syncCalendars() { return { results: [] }; },
+    async googleCalendars() { return []; },
+    async googleAction() { throw new Error('Google Calendar can only be connected in the live app.'); },
     async photoUrls(paths) { return Object.fromEntries(paths.map((x) => [x, x])); },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
     async reset() { db = withCal(withChat(seed())); save(); },
@@ -296,6 +298,19 @@ async function makeSupabaseStore() {
       return must(await sb.from('calendar_feeds').insert({ name, ics_url: url }).select('id, member_id, name').single());
     },
     async removeFeed(id) { must(await sb.from('calendar_feeds').delete().eq('id', id)); },
+    async googleCalendars() {
+      return must(await sb.from('google_calendars').select('id, member_id, name, as_ours, last_synced_at, last_error, event_count').not('account_id', 'is', null).order('name'));
+    },
+    async googleAction(action, body = {}) {
+      const { data, error } = await sb.functions.invoke('google-calendar', { body: { action, ...body } });
+      if (error) {
+        let msg = error.message || 'Google Calendar request failed';
+        try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch {}
+        throw new Error(msg);
+      }
+      if (data && data.error) throw new Error(data.error);
+      return data;
+    },
     async syncCalendars(feedId) {
       const { data, error } = await sb.functions.invoke('sync-calendars', { body: feedId ? { feed_id: feedId } : {} });
       if (error) throw new Error(error.message || 'sync failed');
@@ -356,6 +371,10 @@ const state = {
   freeHours: 2,
   syncing: false,
   confirmRemoveFeed: null,
+  gcal: { loaded: false, loading: false, accounts: [] },
+  gcalBusy: null,
+  confirmDisconnect: null,
+  googleCals: [],
   pushBusy: false,
 };
 let store;
@@ -370,9 +389,10 @@ async function loadData() {
   state.members = members;
   state.me = members.find((m) => m.id === state.me?.id) || state.me;
   const range = calRange();
-  const [events, feeds] = await Promise.all([store.events(range.from, range.to), store.feeds()]);
+  const [events, feeds, googleCals] = await Promise.all([store.events(range.from, range.to), store.feeds(), store.googleCalendars()]);
   state.events = events;
   state.feeds = feeds;
+  state.googleCals = googleCals;
   const threads = await store.threads();
   state.threadId = threads[0]?.id || null;
   state.messages = state.threadId ? await store.messages(state.threadId) : [];
@@ -956,7 +976,8 @@ function SettingsView() {
       h('ul', { class: 'members' },
         state.members.map((m) =>
           h('li', {}, h('i', { class: 'dot', style: `background:${safeColor(m.color)}` }), m.name, m.id === state.me.id ? h('span', { class: 'muted' }, ' (you)') : null)))),
-    GoogleCalendarsCard(),
+    GoogleConnectCard(),
+    state.feeds.some((f) => f.member_id === state.me.id) ? GoogleCalendarsCard() : null,
     NotificationsCard(),
     Card('Install on your phone',
       h('p', {}, h('b', {}, 'iPhone: '), 'open this page in Safari, tap Share, then “Add to Home Screen”.'),
@@ -1022,6 +1043,7 @@ async function boot() {
   registerServiceWorker();
   listenToServiceWorker();
   refreshPushState();
+  finishGoogleConnect();
 }
 
 function registerServiceWorker() {
@@ -1306,17 +1328,17 @@ function CalendarView() {
       h('button', { class: 'btn primary', onclick: () => openNewEvent(state.calView === 'month' ? state.calSelected : t) }, icon('plus', 'icon tiny'), 'Event')),
     LayerChips(),
     state.calView === 'month' ? MonthView() : AgendaView(),
-    !DEMO && state.feeds.length
+    !DEMO && (state.feeds.length || state.googleCals.length)
       ? h('p', { class: 'cal-foot muted' }, syncSummary(), ' ',
           h('button', { class: 'link', onclick: syncNow, disabled: state.syncing }, state.syncing ? 'Syncing…' : 'Sync now'))
       : !DEMO
-        ? h('p', { class: 'cal-foot muted' }, 'Link your Google calendars in ', h('a', { href: '#account', class: 'link inline' }, 'Settings'), '.')
+        ? h('p', { class: 'cal-foot muted' }, 'Connect your Google calendars in ', h('a', { href: '#account', class: 'link inline' }, 'Settings'), '.')
         : null,
   ];
 }
 
 function syncSummary() {
-  const times = state.feeds.map((f) => f.last_synced_at).filter(Boolean).sort();
+  const times = [...state.feeds, ...state.googleCals].map((f) => f.last_synced_at).filter(Boolean).sort();
   if (!times.length) return 'Google calendars not synced yet.';
   const mins = Math.round((Date.now() - new Date(times[0]).getTime()) / 60000);
   return `Google calendars synced ${mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : Math.round(mins / 60) + ' h ago'}.`;
@@ -1611,8 +1633,8 @@ function GoogleCalendarsCard() {
     : f.last_synced_at
       ? h('span', { class: 'muted' }, `${f.event_count ?? 0} events · synced ${new Date(f.last_synced_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`)
       : h('span', { class: 'muted' }, 'Waiting for first sync…');
-  return Card('Google calendars',
-    h('p', { class: 'muted small' }, 'Your linked calendars appear in your colour. They update every 15 minutes.'),
+  return Card('Calendars linked by address',
+    h('p', { class: 'muted small' }, 'Calendars you linked with a secret address. You can remove these once the same calendars are ticked under Google Calendar above.'),
     mine.length
       ? h('ul', { class: 'feeds' }, mine.map((f) =>
           h('li', {},
@@ -1672,8 +1694,13 @@ async function syncNow() {
   state.syncing = true;
   render();
   try {
-    const res = await store.syncCalendars();
-    const errs = (res && res.results || []).filter((r) => r.error);
+    const out = await Promise.allSettled([
+      state.feeds.length ? store.syncCalendars() : Promise.resolve({ results: [] }),
+      state.googleCals.length ? store.googleAction('sync') : Promise.resolve({ results: [] }),
+    ]);
+    const failed = out.find((x) => x.status === 'rejected');
+    if (failed) throw failed.reason;
+    const errs = out.flatMap((x) => (x.value && x.value.results) || []).filter((r) => r.error);
     showToast(errs.length ? `Some calendars couldn’t sync: ${errs[0].error}` : 'Calendars synced');
   } catch (err) {
     showToast('Sync failed: ' + (err.message || err));
@@ -1692,4 +1719,170 @@ function TodayCard() {
       ? h('ul', { class: 'ev-list compact' }, all.map((e) => EventRow(e, t)))
       : Empty('Nothing on the calendar today.'),
     h('a', { href: '#calendar', class: 'link' }, 'Open calendar →'));
+}
+
+// ---------- Connect Google Calendar ----------
+const GCAL_SCOPE = 'openid email https://www.googleapis.com/auth/calendar.readonly';
+const gcalRedirect = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'gcal.html';
+
+function connectGoogle() {
+  if (!CONFIG.googleClientId) { showToast('Google Calendar isn’t set up yet (the Client ID is missing from config.js).'); return; }
+  const st = uid();
+  try { localStorage.setItem('homebase-gcal-state', st); } catch {}
+  const p = new URLSearchParams({
+    client_id: CONFIG.googleClientId,
+    redirect_uri: gcalRedirect(),
+    response_type: 'code',
+    scope: GCAL_SCOPE,
+    access_type: 'offline',
+    prompt: 'consent select_account',
+    include_granted_scopes: 'true',
+    state: st,
+  });
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p.toString();
+}
+
+// After Google sends the person back (via gcal.html), finish connecting.
+async function finishGoogleConnect() {
+  let ret = null, expected = null;
+  try {
+    ret = JSON.parse(localStorage.getItem('homebase-gcal-return') || 'null');
+    expected = localStorage.getItem('homebase-gcal-state');
+    localStorage.removeItem('homebase-gcal-return');
+    localStorage.removeItem('homebase-gcal-state');
+  } catch {}
+  if (!ret || Date.now() - ret.at > 10 * 60000 || DEMO || !state.me) return;
+  if (location.hash !== '#account') location.hash = '#account';
+  if (ret.error) { showToast(ret.error === 'access_denied' ? 'Google Calendar wasn’t connected.' : 'Google said: ' + ret.error); return; }
+  if (!ret.code || ret.state !== expected) { showToast('That Google connection didn’t match. Please tap Connect again.'); return; }
+  if (!/calendar/.test(ret.scope || '')) { showToast('Please tick the box that lets Home Base see your calendars, then connect again.'); return; }
+  state.gcal.loading = true;
+  render();
+  try {
+    const res = await store.googleAction('connect', { code: ret.code, redirect_uri: gcalRedirect() });
+    state.gcal = { loaded: true, loading: false, accounts: res.accounts || [] };
+    showToast(`Connected ${res.connected}. Now tick the calendars you want to see.`);
+  } catch (e) {
+    state.gcal.loading = false;
+    showToast(e.message || String(e));
+  }
+  render();
+}
+
+async function loadGoogleList() {
+  if (DEMO || state.gcal.loading) return;
+  state.gcal.loading = true;
+  try {
+    const res = await store.googleAction('list');
+    state.gcal = { loaded: true, loading: false, accounts: res.accounts || [] };
+  } catch (e) {
+    state.gcal = { loaded: true, loading: false, accounts: state.gcal.accounts || [], error: e.message };
+  }
+  render();
+}
+
+const gcalDisplayName = (c) => (c.primary ? 'Main calendar' : c.name);
+
+async function toggleGcal(acc, c, on) {
+  state.gcalBusy = c.google_cal_id;
+  render();
+  try {
+    const res = await store.googleAction('select', { account_id: acc.id, google_cal_id: c.google_cal_id, name: gcalDisplayName(c), on, as_ours: false });
+    const r = res && res.result;
+    showToast(!on ? `Removed “${gcalDisplayName(c)}”` : r && r.error ? `Added, but: ${r.error}` : `Added “${gcalDisplayName(c)}”${r ? ` · ${r.events} events` : ''}`);
+  } catch (e) {
+    showToast(e.message || String(e));
+  }
+  state.gcalBusy = null;
+  state.gcal.loaded = false;
+  await loadGoogleList();
+  scheduleRefresh();
+}
+
+async function setGcalOurs(c, asOurs) {
+  state.gcalBusy = c.google_cal_id;
+  render();
+  try {
+    await store.googleAction('set-ours', { id: c.selected_row.id, as_ours: asOurs });
+    showToast(asOurs ? `“${gcalDisplayName(c)}” now shows as Ours` : `“${gcalDisplayName(c)}” now shows as yours`);
+  } catch (e) { showToast(e.message || String(e)); }
+  state.gcalBusy = null;
+  state.gcal.loaded = false;
+  await loadGoogleList();
+  scheduleRefresh();
+}
+
+async function disconnectGoogle(acc) {
+  state.confirmDisconnect = null;
+  state.gcalBusy = acc.id;
+  render();
+  try {
+    await store.googleAction('disconnect', { account_id: acc.id });
+    showToast(`Disconnected ${acc.email}`);
+  } catch (e) { showToast(e.message || String(e)); }
+  state.gcalBusy = null;
+  state.gcal.loaded = false;
+  await loadGoogleList();
+  scheduleRefresh();
+}
+
+function GcalRow(acc, c) {
+  const busy = state.gcalBusy === c.google_cal_id;
+  const row = c.selected_row;
+  const o = other();
+  return h('li', { class: 'gcal-row' + (c.selected ? ' on' : '') },
+    h('label', { class: 'gcal-pick' },
+      h('input', {
+        type: 'checkbox', checked: c.selected, disabled: busy || (c.shown_by_other && !c.selected),
+        onchange: (e) => toggleGcal(acc, c, e.target.checked),
+      }),
+      h('span', { class: 'gcal-swatch', style: `background:${safeColor(c.color)}` }),
+      h('span', { class: 'gcal-name' },
+        h('b', {}, gcalDisplayName(c)),
+        c.primary && c.name !== acc.email ? h('span', { class: 'muted small' }, c.name) : null,
+        busy ? h('span', { class: 'muted small' }, 'Working…') : null,
+        c.shown_by_other && !c.selected ? h('span', { class: 'muted small' }, `Already shown by ${o ? o.name : 'the other person'}`) : null,
+        row && !busy
+          ? (row.last_error
+              ? h('span', { class: 'feed-err' }, row.last_error)
+              : h('span', { class: 'muted small' }, `${row.event_count ?? 0} events${row.as_ours ? ' · shown as Ours' : ''}`))
+          : null)),
+    c.selected && row
+      ? h('label', { class: 'ours-toggle' },
+          h('input', { type: 'checkbox', checked: !!row.as_ours, disabled: busy, onchange: (e) => setGcalOurs(c, e.target.checked) }),
+          h('span', {}, 'Show as Ours'))
+      : null);
+}
+
+function GoogleConnectCard() {
+  if (DEMO) return Card('Google Calendar', h('p', { class: 'muted' }, 'Connecting Google Calendar works in the live app, not in demo mode.'));
+  const g = state.gcal;
+  if (!g.loaded && !g.loading) setTimeout(loadGoogleList, 0);
+  const accounts = g.accounts || [];
+  const o = other();
+  const theirs = state.googleCals.filter((c) => c.member_id !== state.me.id);
+  return Card('Google Calendar',
+    h('p', { class: 'muted small' }, 'Tick the calendars you want in Home Base. They show in your colour, or purple if you choose “Show as Ours” (good for a shared Family calendar). They update every 15 minutes.'),
+    g.error ? h('p', { class: 'feed-err' }, g.error) : null,
+    g.loading && !accounts.length ? h('p', { class: 'muted' }, 'Loading your calendars…') : null,
+    accounts.map((acc) =>
+      h('div', { class: 'gacc' },
+        h('div', { class: 'gacc-head' },
+          h('b', {}, acc.email),
+          state.confirmDisconnect === acc.id
+            ? h('span', { class: 'btn-row' },
+                h('button', { class: 'btn danger', onclick: () => disconnectGoogle(acc) }, 'Disconnect'),
+                h('button', { class: 'btn', onclick: () => { state.confirmDisconnect = null; render(); } }, 'Keep'))
+            : h('button', { class: 'link muted', onclick: () => { state.confirmDisconnect = acc.id; render(); } }, 'Disconnect')),
+        acc.error ? h('p', { class: 'feed-err' }, acc.error) : null,
+        h('ul', { class: 'gcal-list' }, acc.calendars.map((c) => GcalRow(acc, c))))),
+    h('button', { class: 'btn' + (accounts.length ? '' : ' primary'), onclick: connectGoogle, disabled: g.loading },
+      accounts.length ? 'Connect another Google account' : 'Connect Google Calendar'),
+    o ? h('div', { class: 'feeds-other' },
+      h('h3', {}, `${o.name}’s calendars`),
+      theirs.length
+        ? h('ul', { class: 'feeds' }, theirs.map((c) =>
+            h('li', {}, h('div', { class: 'feed-main' }, h('b', {}, c.name + (c.as_ours ? ' (Ours)' : '')),
+              c.last_error ? h('span', { class: 'feed-err' }, c.last_error) : h('span', { class: 'muted' }, `${c.event_count ?? 0} events`)))))
+        : h('p', { class: 'muted small' }, `${o.name} hasn’t connected any yet.`)) : null);
 }

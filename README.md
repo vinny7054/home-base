@@ -105,7 +105,9 @@ section of `supabase/schema.sql` plus four function secrets (`VAPID_PRIVATE_KEY`
 webhook secret to this repository. Each phone turns notifications on in Settings.
 
 ## Calendar (Google import)
-Each person links their Google calendars in **Settings → Google calendars** using the
-calendar's *Secret address in iCal format*. The `sync-calendars` Edge Function imports them
+Each person taps **Settings → Google Calendar → Connect Google Calendar** and ticks the
+calendars to show (the `google-calendar` Edge Function; needs `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` secrets, and `…/home-base/gcal.html` as an authorized redirect URI).
+The older way, linking a calendar's *Secret address in iCal format*, still works. The `sync-calendars` Edge Function imports them
 every 15 minutes (scheduled by pg_cron) and on **Sync now**. Its source is `ics.js` +
 `server.part.js`; run `build.sh` to regenerate the single-file `index.ts` for the Supabase editor.

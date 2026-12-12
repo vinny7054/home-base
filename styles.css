@@ -386,3 +386,16 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .help ol { padding-left: 20px; margin: 8px 0; }
 .feeds-other { margin-top: 16px; }
 .feeds-other h3 { font-size: 14px; margin: 0 0 4px; }
+
+/* ---------- Connect Google Calendar ---------- */
+.gacc { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+.gacc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.gacc-head b { overflow-wrap: anywhere; }
+.gcal-list { list-style: none; margin: 0; padding: 0; }
+.gcal-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.gcal-pick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
+.gcal-pick input, .ours-toggle input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.gcal-swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.gcal-name { display: flex; flex-direction: column; min-width: 0; }
+.gcal-name b { font-weight: 600; overflow-wrap: anywhere; }
+.ours-toggle { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); cursor: pointer; padding-left: 30px; }

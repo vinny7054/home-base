@@ -332,3 +332,39 @@ select cron.schedule(
   );
   $cron$
 );
+
+-- ---------- Connect Google Calendar ----------
+create table public.google_accounts (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null references public.households(id) on delete cascade,
+  member_id     uuid not null references public.members(id) on delete cascade,
+  email         text not null,
+  refresh_token text not null,          -- only the server can read this
+  created_at    timestamptz not null default now(),
+  unique (member_id, email)
+);
+alter table public.google_accounts enable row level security;
+create policy "household sees connected accounts" on public.google_accounts
+  for select to authenticated using (household_id = public.my_household());
+revoke all on public.google_accounts from authenticated, anon;
+grant select (id, household_id, member_id, email, created_at) on public.google_accounts to authenticated;
+grant all on public.google_accounts to service_role;
+
+alter table public.google_calendars add column if not exists account_id uuid references public.google_accounts(id) on delete cascade;
+alter table public.google_calendars add column if not exists as_ours boolean not null default false;
+alter table public.google_calendars add column if not exists last_error text;
+alter table public.google_calendars add column if not exists event_count int;
+grant all on public.google_calendars to service_role;
+grant all on public.events to service_role;
+
+select cron.schedule(
+  'google-calendar-sync',
+  '*/15 * * * *',
+  $cron$
+  select net.http_post(
+    url     := 'https://YOUR-PROJECT-REF.supabase.co/functions/v1/google-calendar',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-webhook-secret', 'PASTE-WEBHOOK-SECRET'),
+    body    := '{"action":"sync"}'::jsonb
+  );
+  $cron$
+);
