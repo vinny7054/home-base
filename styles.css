@@ -732,3 +732,19 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .pv-main { padding: 0 32px 32px; min-width: 0; }
 .pv-main .home-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .pv-main .home-grid > .card:first-child { grid-row: span 2; }
+
+/* ---------- About ---------- */
+.nav .nav-about { margin-top: 0; }
+.about-hero { display: flex; gap: 16px; align-items: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 14px; }
+.about-hero h2 { font-size: 22px; margin-bottom: 4px; }
+.about-hero p { margin: 4px 0; }
+.about-logo { width: 52px; height: 52px; color: var(--accent); flex: none; }
+.about-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 700px) { .about-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.about-grid .card { margin: 0; }
+.about-card h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.about-icon { color: var(--accent); width: 22px; height: 22px; }
+.about-intro { color: var(--muted); }
+.about-list { margin: 6px 0 0; padding-left: 18px; font-size: 14.5px; }
+.about-list li { margin: 5px 0; }
+.about-foot { margin-top: 16px; text-align: center; }

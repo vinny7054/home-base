@@ -67,6 +67,7 @@ const ICONS = {
   send: '<path d="M4.5 12 20 4.5 14 20l-3-6.5z"/><path d="m11 13.5 9-9"/>',
   repeat: '<path d="M17 2.5 20.5 6 17 9.5"/><path d="M3.5 11V9.5A3.5 3.5 0 0 1 7 6h13.5"/><path d="M7 21.5 3.5 18 7 14.5"/><path d="M20.5 13v1.5a3.5 3.5 0 0 1-3.5 3.5H3.5"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  info: '<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v6M12 7.5v.5\"/>',
   note: '<path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/>',
 };
 const icon = (name, cls = 'icon') =>
@@ -591,7 +592,7 @@ const TABS = [
 ];
 
 function Shell() {
-  const views = { home: HomeView, calendar: CalendarView, todo: TodoView, trips: TripsView, messages: MessagesView, account: SettingsView };
+  const views = { home: HomeView, calendar: CalendarView, todo: TodoView, trips: TripsView, messages: MessagesView, account: SettingsView, about: AboutView };
   const view = views[state.route] || HomeView;
   return [
     h('div', { class: 'shell route-' + state.route },
@@ -603,6 +604,8 @@ function Shell() {
             id === 'messages' && unreadCount() ? h('span', { class: 'badge', 'aria-label': `${unreadCount()} unread` }, String(unreadCount())) : null)),
         h('a', { href: '#account', class: 'nav-item nav-settings' + (state.route === 'account' ? ' active' : '') },
           icon('settings'), h('span', {}, 'Settings')),
+        h('a', { href: '#about', class: 'nav-item nav-settings nav-about' + (state.route === 'about' ? ' active' : '') },
+          icon('info'), h('span', {}, 'About')),
         h('div', { class: 'nav-me' }, h('i', { class: 'dot', style: `background:${safeColor(state.me.color)}` }), state.me.name),
       ),
       h('main', { class: 'main' }, h('div', { class: 'page' }, view())),
@@ -1200,6 +1203,9 @@ function SettingsView() {
     Card('Install on your phone',
       h('p', {}, h('b', {}, 'iPhone: '), 'open this page in Safari, tap Share, then “Add to Home Screen”.'),
       h('p', {}, h('b', {}, 'Android: '), 'open it in Chrome, tap the ⋮ menu, then “Install app”.')),
+    Card('About',
+      h('p', { class: 'muted small' }, 'What Home Base does and everything it can do.'),
+      h('a', { href: '#about', class: 'btn' }, icon('info', 'icon tiny'), 'About Home Base')),
     Card('Account',
       DEMO ? h('p', { class: 'muted' }, 'Demo mode: data is saved in this browser only. Add your Supabase details to config.js to go live.') : null,
       h('div', { class: 'btn-row' },
@@ -3041,4 +3047,74 @@ function HomePreview(layout, greet) {
     h('div', { class: 'phone-frame', role: 'img', 'aria-label': 'Preview of your Home screen on a phone' },
       h('div', { class: 'phone-screen' },
         h('div', { class: 'preview-zoom pv-phone', inert: true, 'aria-hidden': 'true' }, header, sections))));
+}
+
+// ---------- About ----------
+const APP_UPDATED = '2026-12-12';
+const ABOUT_SECTIONS = [
+  { icon: 'home', title: 'Home', intro: 'Your day at a glance as soon as you open the app.', points: [
+    'To-dos due today or overdue, and how many open tasks each of you has',
+    'The latest message, today’s plans for both of you, and a countdown to your next trip',
+    'Rearrange or hide sections with Edit Home, with a live preview for phone or computer',
+  ] },
+  { icon: 'calendar', title: 'Calendar', intro: 'Both of your schedules in one place, plus a shared “Ours” calendar.', points: [
+    'Agenda, Week (a paper-planner layout with shared weekly notes) and Month views',
+    'Your events, hers, and shared “Ours” events in their own colours; tap Me / Her / Ours / To-dos to show or hide them',
+    'Connect Google Calendar and tick the calendars to show; a shared Family calendar can show as “Ours”',
+    'Add events for either of you or both, including all-day and multi-day',
+    '“Free time” finds when you’re both free; search finds any event, past or upcoming',
+    'Jump to any month or year in a tap; trips appear automatically',
+  ] },
+  { icon: 'todo', title: 'To-do', intro: 'Shared lists that stay in sync on both phones.', points: [
+    'As many lists as you like (Groceries, House, Errands…)',
+    'Due dates, notes, and who it’s for: you, her or either',
+    'Repeating tasks (daily, weekdays, weekly, monthly, yearly) that move to the next date when ticked, with Undo',
+    'Filter by Mine, Hers or Either; send any task into the chat',
+  ] },
+  { icon: 'trips', title: 'Trips', intro: 'Everything for a trip in one place, from idea to unpacking.', points: [
+    'Plan: a day-by-day itinerary with times and map links',
+    'Bookings: flights, hotels, cars and tickets with confirmation numbers and attached PDF or photo tickets',
+    'Packing: shared and personal checklists with progress and a one-tap starter list',
+    'Budget: planned vs spent by category; Ideas: places and links to move into the plan',
+    'Countdown on Home, trip dates on the calendar, and heads-ups for past dates or trips marked Done too early',
+  ] },
+  { icon: 'messages', title: 'Messages', intro: 'A private chat just for the two of you.', points: [
+    'Text, links and photos, with “Seen” read receipts and an unread badge',
+    'Share tasks, trips and calendar events as tappable cards',
+    'Notifications on your phones when a message arrives, even with the app closed',
+  ] },
+  { icon: 'settings', title: 'Make it yours', intro: 'Each phone can be set up its own way.', points: [
+    'Themes: System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow',
+    'Your name and colour, used across the app',
+    'Your own Home layout',
+  ] },
+  { icon: 'logo', title: 'Private by design', intro: 'Built for one household, not the public.', points: [
+    'Only your two Google accounts can sign in; anyone else is turned away',
+    'The database only shows your household’s data to the two of you',
+    'Photos and tickets are stored privately; Google Calendar access is read-only',
+    'Installs on Android, iPhone and computers, opens on Home, and updates itself',
+  ] },
+];
+
+function AboutView() {
+  const updated = new Date(APP_UPDATED + 'T12:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+  return [
+    Header('About'),
+    h('section', { class: 'about-hero' },
+      icon('logo', 'icon about-logo'),
+      h('div', {},
+        h('h2', {}, APP),
+        h('p', {}, 'A private app for the two of you: a shared calendar, to-do lists, trip planning and messages, on your phones and in any browser.'),
+        h('p', { class: 'muted small' }, `Last updated ${updated}${DEMO ? ' · Demo mode' : ''}`))),
+    h('div', { class: 'about-grid' },
+      ABOUT_SECTIONS.map((sec) =>
+        h('section', { class: 'card about-card' },
+          h('h2', {}, icon(sec.icon, 'icon about-icon'), sec.title),
+          h('p', { class: 'about-intro' }, sec.intro),
+          h('ul', { class: 'about-list' }, sec.points.map((pt) => h('li', {}, pt)))))),
+    h('p', { class: 'muted small about-foot' },
+      'Source code and setup guide: ',
+      h('a', { href: 'https://github.com/vinny7054/home-base', target: '_blank', rel: 'noopener noreferrer', class: 'link inline' }, 'github.com/vinny7054/home-base'),
+      ' · ', h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', class: 'link inline' }, 'Privacy')),
+  ];
 }

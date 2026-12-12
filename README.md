@@ -1,113 +1,175 @@
 # Home Base
 
-A private app for the two of us: calendar, shared to-do lists, trip planning and messages.
-Works in any browser and installs on phones like an app.
+**A private app for two people who share a home:** a shared calendar, to-do lists, trip
+planning and messages, all in one place. It runs in any browser and installs on Android,
+iPhone and computers like a regular app.
 
-**Built so far (phase 1):** Google sign-in for just our two accounts, the five-tab layout
-(bottom tabs on phones, sidebar on desktop), installable on phones, the full database, and
-working shared to-do lists with live sync between phones.
-Calendar, Trips and Messages show what's coming next.
+Only the two accounts you list can sign in, and everything stays private to your household.
 
-There is no build step. It's plain HTML, CSS and JavaScript, so any static host works.
+| Home | Calendar (week) | Trip | Messages |
+|---|---|---|---|
+| ![Home screen](docs/screenshots/home.png) | ![Calendar week view](docs/screenshots/calendar-week.png) | ![A trip's plan](docs/screenshots/trip.png) | ![Messages](docs/screenshots/messages.png) |
+
+*Screenshots are from demo mode with sample data.*
 
 ---
 
-## Try it in demo mode (2 minutes)
+## What it does
 
-With `config.js` left empty, the app runs in **demo mode**: data is saved only in that browser.
+### Home
+Your day at a glance as soon as you open the app.
+- To-dos due today or overdue, and how many open tasks each of you has
+- The latest message, today's plans for both of you, and a countdown to your next trip
+- Rearrange or hide sections with **Edit Home**, with a live preview for phone or computer
+
+### Calendar
+Both of your schedules in one place, plus a shared "Ours" calendar.
+- **Agenda**, **Week** (a paper-planner layout with shared weekly notes) and **Month** views
+- Your events, your partner's, and shared "Ours" events in their own colours; show or hide each layer
+- **Connect Google Calendar** and tick the calendars to show; a shared Family calendar can show as "Ours"
+- Add events for either of you or both, including all-day and multi-day events
+- **Free time** finds when you're both free; **search** finds any event, past or upcoming
+- Jump to any month or year in a tap; trips appear on the calendar automatically
+
+### To-do
+Shared lists that stay in sync on both phones.
+- As many lists as you like (Groceries, House, Errands…)
+- Due dates, notes, and who it's for: you, your partner, or either
+- **Repeating tasks** (daily, weekdays, weekly, every 2 weeks, monthly, every 3 months, yearly) that
+  move to their next date when ticked, with Undo
+- Filter by Mine / Theirs / Either; send any task into the chat
+
+### Trips
+Everything for a trip in one place, from idea to unpacking.
+- **Plan:** a day-by-day itinerary with times and map links
+- **Bookings:** flights, hotels, cars and tickets with confirmation numbers and attached PDF or photo tickets
+- **Packing:** shared and personal checklists with progress and a one-tap starter list
+- **Budget:** planned vs spent, by category; booking prices count automatically
+- **Ideas:** places and links you can move into the plan
+- Countdown on Home, trip dates on the calendar, and heads-ups for dates in the past or trips marked Done too early
+
+### Messages
+A private chat just for the two of you.
+- Text, links and photos, with "Seen" read receipts and an unread badge
+- Share tasks, trips and calendar events as tappable cards
+- **Notifications** when a message arrives, even with the app closed (Android, and iPhone when installed to the Home Screen)
+
+### Make it yours
+Each device can be set up its own way.
+- **Themes:** System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow
+- Your name and colour, used across the app
+- Your own Home layout
+
+### Private by design
+- Only the two Google accounts you list can sign in; anyone else is turned away
+- Row-level security in the database means each household only ever sees its own data
+- Photos and tickets are stored in a private bucket; Google Calendar access is read-only
+- Google sign-in tokens and calendar links are readable only by the server, never by the app
+- Opens on Home, works offline for what's already loaded, and updates itself when a new version is published
+
+---
+
+## How it's built
+
+- **Front end:** plain HTML, CSS and JavaScript (no build step), hosted on **GitHub Pages**.
+  It's a Progressive Web App, so it installs on phones and computers.
+- **Back end:** **Supabase** (Postgres database, Google sign-in, live updates, file storage,
+  Edge Functions and scheduled jobs). The free plan is plenty for two people.
+- **Edge Functions** (in `supabase/functions/`):
+  - `notify-message`: sends a push notification when a new message is saved
+  - `google-calendar`: Connect Google Calendar (read-only), and syncs the chosen calendars every 15 minutes
+  - `sync-calendars`: the older way of linking a calendar by its secret iCal address
+
+---
+
+## Try it in demo mode
+
+With `supabaseUrl` and `supabaseAnonKey` left empty in `config.js`, the app runs in **demo mode**
+with sample data, saved only in that browser.
 
 ```bash
 cd home-base
 python3 -m http.server 8080      # or: npx serve .
 ```
 
-Open http://localhost:8080. (Opening `index.html` directly from disk won't work. Browsers
-block JavaScript modules loaded from files.)
+Open http://localhost:8080. (Opening `index.html` straight from disk won't work. Browsers block
+JavaScript modules loaded from files.)
 
 ---
 
-## Go live (about 30 minutes, free)
+## Set it up for your household
 
-### 1. Create the Supabase project
-1. Sign up at https://supabase.com and create a new project (any region near you).
-2. Open **SQL Editor**, then **New query**.
-3. Paste in `supabase/schema.sql`. **Change the two email addresses** in section 6 to your
-   Google account and hers. Then click **Run**.
-4. Open **Project Settings → API** (in newer dashboards it's called "API Keys"). Copy the
-   **Project URL** and the **anon / publishable** key.
+Each step below is a one-time setup. It takes about an hour in total, and all of it fits on free plans.
 
-### 2. Create Google sign-in credentials
-1. Go to https://console.cloud.google.com and create a project (e.g. "Home Base").
-2. **APIs & Services → OAuth consent screen**: choose *External*, enter the app name and
-   your email, and add both of your emails as test users.
-3. **Credentials → Create credentials → OAuth client ID → Web application.**
-   Under *Authorized redirect URIs*, add:
-   `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`
-4. Copy the **Client ID** and **Client secret**.
-5. In Supabase, open **Authentication → Sign In / Providers → Google**, turn it on, and
-   paste in the ID and secret.
+### 1. Supabase project and database
+1. Create a project at https://supabase.com.
+2. In **SQL Editor**, paste `supabase/schema.sql`, change the two email addresses in section 6
+   (and replace `YOUR-PROJECT-REF` / `PASTE-WEBHOOK-SECRET` in the later sections), then **Run**.
+3. From **Project Settings → API Keys**, copy the **Project URL** and the **publishable / anon** key
+   into `config.js`. This key is meant to be public; the database's security rules protect the data.
 
-### 3. Tell Supabase where the app lives
-**Authentication → URL Configuration**:
-- **Site URL**: your live address, e.g. `https://home-base.pages.dev`
-- **Redirect URLs**: add that same address, plus `http://localhost:8080` for testing.
+### 2. Google sign-in
+1. At https://console.cloud.google.com create a project, set up the **OAuth consent screen**
+   (Branding: app name, emails, home page, `privacy.html` link, authorized domains) and
+   **publish** it to production. An unverified app is fine for two people.
+2. Create an **OAuth client ID** (Web application). Add these authorized redirect URIs:
+   - `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback` (sign-in)
+   - `https://YOUR-SITE/home-base/gcal.html` (Connect Google Calendar)
+3. In Supabase **Authentication → Sign In / Providers → Google**, paste the client ID and secret.
+4. In **Authentication → URL Configuration**, set the Site URL and a Redirect URL to your site's address.
 
-### 4. Fill in `config.js`
-```js
-supabaseUrl: 'https://YOUR-PROJECT-REF.supabase.co',
-supabaseAnonKey: 'eyJ... or sb_publishable_...',
-```
-It's safe for this key to be public. The database's security rules only let your two
-accounts see anything, and any other Google account is refused at sign-up.
+### 3. Host the app
+Push this folder to GitHub and turn on **Settings → Pages** (branch `main`, folder `/`), or upload it
+to Cloudflare Pages or Netlify. There's no build step.
 
-### 5. Deploy (pick one)
-- **Cloudflare Pages:** Workers & Pages → Create → Pages → *Upload assets* → drag in the
-  `home-base` folder. You get `https://<name>.pages.dev`.
-- **Vercel:** `npx vercel` inside the folder, or import it from GitHub.
-  Framework: *Other*, no build command.
-- **Netlify:** drag the folder onto https://app.netlify.com/drop.
+### 4. Photos and tickets
+`schema.sql` creates the private `chat` storage bucket and its rules. Chat photos and trip tickets
+are stored in a folder named after your household.
 
-Put the final address back into Supabase's Site URL (step 3) if it changed.
+### 5. Message notifications
+1. Generate a VAPID key pair (any web-push key generator) and put the public key in `config.js`
+   (`vapidPublicKey`).
+2. In **Edge Functions → Secrets**, add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+   `VAPID_SUBJECT` (`mailto:you@example.com`) and `WEBHOOK_SECRET` (any long random string).
+3. Deploy `supabase/functions/notify-message/index.ts` as `notify-message` with **Verify JWT** off.
+4. Run the "Push notifications" part of `schema.sql` (it sets up the trigger).
+5. On each phone, install the app, then go to **Settings → Notifications → Turn on**.
 
-### 6. Install on both phones
-- **iPhone:** open the site in Safari → Share → **Add to Home Screen**.
-- **Android:** open it in Chrome → ⋮ menu → **Install app**.
+### 6. Google Calendar
+1. In Google Cloud, enable the **Google Calendar API** and add the `calendar.readonly` scope to the
+   consent screen.
+2. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to Edge Function secrets, and put the client ID in
+   `config.js` (`googleClientId`).
+3. Deploy `supabase/functions/google-calendar/index.ts` as `google-calendar` with **Verify JWT** off.
+4. Run the "Connect Google Calendar" and "Calendar" parts of `schema.sql` (they schedule the sync every
+   15 minutes).
+5. Each person goes to **Settings → Google Calendar → Connect Google Calendar** and ticks their calendars.
+
+### 7. Install on your phones
+- **Android:** open the site in Chrome → ⋮ → **Install app**.
+- **iPhone:** open it in Safari → Share → **Add to Home Screen**.
 
 ---
 
 ## Good to know
-- **Free Supabase projects pause after a week with no use.** Daily use keeps it awake.
-  If it ever pauses, click *Restore* in the Supabase dashboard.
-- **To shut out an account:** delete its row from `members` in Supabase's Table Editor.
-- **After changing files,** bump `CACHE` in `sw.js` (e.g. `homebase-v2`) so phones pick up the update.
+- **Free Supabase projects pause after a week with no use.** Daily use keeps it awake; if it pauses,
+  click **Restore** in the dashboard.
+- **To remove an account,** delete its row from `members` in Supabase's Table Editor.
+- **Publishing updates:** bump `CACHE` in `sw.js` (e.g. `homebase-v23`) with each release. Phones pick up
+  the new version the next time the app is opened.
+- **Google Calendar range:** imported events cover about 2 months back to 13 months ahead.
+  Events added in Home Base itself have no limit.
 
 ## Files
 | File | What it is |
 |---|---|
-| `index.html` | Page shell |
-| `app.js` | The whole app: screens, demo storage, Supabase storage |
-| `styles.css` | Look and layout, light and dark mode |
-| `config.js` | Your Supabase details (empty = demo mode) |
-| `sw.js`, `manifest.webmanifest`, `icons/` | Make it installable and let it open offline |
-| `supabase/schema.sql` | Database tables, security rules, and your two accounts |
-
-## Next phases
-2. Messages (chat plus a thread per trip, phone notifications)
-3. Calendar with Google import
-4. Trips
-5. Polish: recurring tasks, sharing items into chat, two-way Google sync
-
-## Message notifications (Android)
-Push notifications are sent by the `notify-message` Edge Function in `supabase/functions/`,
-triggered by the database whenever a message is saved. Setup steps are in the bottom
-section of `supabase/schema.sql` plus four function secrets (`VAPID_PRIVATE_KEY`,
-`VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `WEBHOOK_SECRET`). Never commit the private key or
-webhook secret to this repository. Each phone turns notifications on in Settings.
-
-## Calendar (Google import)
-Each person taps **Settings → Google Calendar → Connect Google Calendar** and ticks the
-calendars to show (the `google-calendar` Edge Function; needs `GOOGLE_CLIENT_ID` and
-`GOOGLE_CLIENT_SECRET` secrets, and `…/home-base/gcal.html` as an authorized redirect URI).
-The older way, linking a calendar's *Secret address in iCal format*, still works. The `sync-calendars` Edge Function imports them
-every 15 minutes (scheduled by pg_cron) and on **Sync now**. Its source is `ics.js` +
-`server.part.js`; run `build.sh` to regenerate the single-file `index.ts` for the Supabase editor.
+| `index.html` | Page shell; applies the saved theme before the page draws |
+| `app.js` | The whole app: screens, demo data, and the Supabase connection |
+| `styles.css` | Layout and themes |
+| `config.js` | Your Supabase URL and key, Google client ID and push key (empty = demo mode) |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Installable app, offline support, notifications |
+| `gcal.html` | Where Google returns after Connect Google Calendar |
+| `privacy.html` | Privacy page (linked from Google's consent screen) |
+| `supabase/schema.sql` | Tables, security rules, storage, triggers and scheduled jobs |
+| `supabase/functions/` | Edge Functions: notifications and calendar sync |
+| `docs/screenshots/` | Images used in this README |
