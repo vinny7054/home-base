@@ -199,8 +199,10 @@ function makeDemoStore() {
     },
     async tasks() { return db.tasks.map((t) => ({ ...t })); },
     async createTask(t) {
-      db.tasks.push({ id: uid(), notes: '', due: null, assignee: null, done: false, done_at: null, created_at: Date.now(), ...t });
+      const task = { id: uid(), notes: '', due: null, assignee: null, done: false, done_at: null, created_at: Date.now(), ...t };
+      db.tasks.push(task);
       save();
+      return { ...task };
     },
     async updateTask(id, patch) { const t = db.tasks.find((x) => x.id === id); if (t) Object.assign(t, patch); save(); },
     async deleteTask(id) { db.tasks = db.tasks.filter((t) => t.id !== id); save(); },
@@ -314,7 +316,7 @@ async function makeSupabaseStore() {
     async createList(name) { return must(await sb.from('lists').insert({ name, sort: Date.now() }).select().single()); },
     async deleteList(id) { must(await sb.from('lists').delete().eq('id', id)); },
     async tasks() { return must(await sb.from('tasks').select('*').order('created_at')); },
-    async createTask(t) { must(await sb.from('tasks').insert({ ...t, created_by: me.id })); },
+    async createTask(t) { return must(await sb.from('tasks').insert({ ...t, created_by: me.id }).select().single()); },
     async updateTask(id, patch) { must(await sb.from('tasks').update(patch).eq('id', id)); },
     async deleteTask(id) { must(await sb.from('tasks').delete().eq('id', id)); },
     async threads() {
@@ -922,8 +924,14 @@ function addTask(e) {
   const title = input.value.trim();
   if (!title) return;
   input.value = '';
+  input.blur();
   const assignee = state.filter === 'mine' ? state.me.id : state.filter === 'theirs' && other() ? other().id : null;
-  save(() => store.createTask({ list_id: state.activeList, title, assignee }));
+  save(async () => {
+    const task = await store.createTask({ list_id: state.activeList, title, assignee });
+    state.tasks.push(task);
+    state.editing = task.id;
+    render();
+  });
 }
 
 function TaskEditor() {
