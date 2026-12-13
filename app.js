@@ -3202,7 +3202,7 @@ function HomePreview(layout, greet) {
 }
 
 // ---------- About ----------
-const APP_UPDATED = '2026-12-12';
+const APP_UPDATED = '2026-12-13';
 const ABOUT_SECTIONS = [
   { icon: 'home', title: 'Home', intro: 'Your day at a glance as soon as you open the app.', points: [
     'To-dos due today or overdue, and how many open tasks each of you has',
@@ -3217,6 +3217,14 @@ const ABOUT_SECTIONS = [
     'Add events for either of you or both, including all-day and multi-day',
     '“Free time” finds when you’re both free; search finds any event, past or upcoming',
     'Jump to any month or year in a tap; trips appear automatically',
+  ] },
+  { icon: 'calendar', title: 'How the calendar works', intro: 'Where a new event is saved, and who can change it.', points: [
+    'When you add an event, “Save to” picks where it’s kept. It appears once you’ve connected a Google calendar you can edit',
+    'Home Base: the event is kept in the app and shows on both phones right away. Tap it to edit or delete it',
+    'A Google calendar: the event goes straight to Google, so it’s on your phone’s calendar too. Editing or deleting it here changes it in Google as well',
+    'Events added in Google itself show up here within about 15 minutes',
+    'Tap a Google event to see it. Edit is there for your own calendars that Google lets you change, and for any calendar shared as “Ours”',
+    'Her own Google events are view only for you, and yours are for her; change those in Google Calendar',
   ] },
   { icon: 'todo', title: 'To-do', intro: 'Shared lists that stay in sync on both phones.', points: [
     'As many lists as you like (Groceries, House, Errands…)',
@@ -3245,7 +3253,7 @@ const ABOUT_SECTIONS = [
   { icon: 'logo', title: 'Private by design', intro: 'Built for one household, not the public.', points: [
     'Only your two Google accounts can sign in; anyone else is turned away',
     'The database only shows your household’s data to the two of you',
-    'Photos and tickets are stored privately; Google Calendar access is read-only',
+    'Photos and tickets are stored privately; Google Calendar only reads the calendars you tick, and only changes an event when you do it in Home Base',
     'Installs on Android, iPhone and computers, opens on Home, and updates itself',
   ] },
 ];
