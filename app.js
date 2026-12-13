@@ -2439,9 +2439,10 @@ function nextDue(rule, due) {
 
 // ---------- themes ----------
 const THEMES = [
-  ['sage', 'Sage', 'soft'], ['linen', 'Linen', 'soft'], ['blush', 'Blush', 'soft'], ['clay', 'Clay', 'soft'],
-  ['matcha', 'Matcha', 'soft'], ['slate', 'Slate', 'soft'], ['lavender', 'Lavender', 'soft'], ['mocha', 'Mocha', 'soft'],
-  ['charcoal', 'Charcoal', 'soft'], ['nightfall', 'Nightfall', 'soft'],
+  ['sage', 'Sage', 'hub'], ['paper', 'Paper', 'hub'], ['linen', 'Linen', 'hub'], ['blush', 'Blush', 'hub'],
+  ['clay', 'Clay', 'hub'], ['matcha', 'Matcha', 'hub'], ['coastal', 'Coastal', 'hub'], ['slate', 'Slate', 'hub'],
+  ['lavender', 'Lavender', 'hub'], ['mocha', 'Mocha', 'hub'],
+  ['academia', 'Academia', 'hub-dark'], ['charcoal', 'Charcoal', 'hub-dark'], ['nightfall', 'Nightfall', 'hub-dark'],
   ['system', 'System', 'basic'], ['light', 'Light', 'basic'], ['dark', 'Dark', 'basic'],
   ['ocean', 'Ocean', 'basic'], ['forest', 'Forest', 'basic'], ['rose', 'Rose', 'basic'], ['midnight', 'Midnight', 'basic'],
   ['fantasy', 'Fantasy', 'fun'], ['cyberpunk', 'Cyberpunk', 'fun'], ['cozy', 'Cozy', 'fun'], ['meadow', 'Meadow', 'fun'],
@@ -2464,9 +2465,20 @@ function loadThemeFonts(id) {
   document.head.appendChild(l);
 }
 
+// Hub and Classic each keep their own theme on this device.
+const isHubTheme = (id) => THEMES.some((t) => t[0] === id && t[2].startsWith('hub'));
+function savedThemeFor(style) {
+  let t = null;
+  try { t = localStorage.getItem(style === 'hub' ? 'homebase-hub-theme' : 'homebase-theme'); } catch {}
+  if (style === 'hub') {
+    if (!t) { try { t = localStorage.getItem('homebase-theme'); } catch {} } // picked before Hub had its own set
+    return t && isHubTheme(t) ? t : 'sage';
+  }
+  return t && !isHubTheme(t) ? t : 'system';
+}
 function applyTheme(id) {
   document.documentElement.setAttribute('data-theme', id);
-  try { localStorage.setItem('homebase-theme', id); } catch {}
+  try { localStorage.setItem(isHub() ? 'homebase-hub-theme' : 'homebase-theme', id); } catch {}
   loadThemeFonts(id);
   try {
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -2489,10 +2501,29 @@ function ThemeCard() {
           h('span', { class: 'tt-line' }),
           h('span', { class: 'tt-pill' }))),
       h('span', { class: 'tt-name' }, name));
-  return Card('Theme',
-    h('p', { class: 'muted small' }, `Just for this ${'ontouchstart' in window ? 'phone' : 'device'}${o ? ` — ${o.name} can pick her own` : ''}.`),
-    h('h3', { class: 'theme-group' }, 'Soft · made for Hub'),
-    h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'soft').map(tile)),
+  const note = `Just for this ${'ontouchstart' in window ? 'phone' : 'device'}${o ? ` — ${o.name} can pick her own` : ''}.`;
+  if (isHub()) {
+    const hubTile = ([id, name]) =>
+      h('button', {
+          class: 'theme-tile hub-tile' + (cur === id ? ' on' : ''), 'data-theme': id, 'aria-pressed': String(cur === id),
+          onclick: () => { applyTheme(id); render(); },
+        },
+        h('span', { class: 'ht-pic', 'aria-hidden': 'true' },
+          h('span', { class: 'hub-cover-theme' }),
+          h('span', { class: 'ht-body' },
+            h('span', { class: 'ht-title' }, 'Aa'),
+            h('span', { class: 'ht-band' }),
+            h('span', { class: 'ht-row' }, h('span', { class: 'ht-tile' }), h('span', { class: 'ht-tile' })))),
+        h('span', { class: 'tt-name' }, name));
+    return Card('Hub theme',
+      h('p', { class: 'muted small' }, `${note} Classic has its own themes.`),
+      h('h3', { class: 'theme-group' }, 'Light'),
+      h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'hub').map(hubTile)),
+      h('h3', { class: 'theme-group' }, 'Dark'),
+      h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'hub-dark').map(hubTile)));
+  }
+  return Card('Classic theme',
+    h('p', { class: 'muted small' }, `${note} Hub has its own themes.`),
     h('h3', { class: 'theme-group' }, 'Basic'),
     h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'basic').map(tile)),
     h('h3', { class: 'theme-group' }, 'Fun'),
@@ -3257,7 +3288,8 @@ const ABOUT_SECTIONS = [
   ] },
   { icon: 'settings', title: 'Make it yours', intro: 'Each phone can be set up its own way.', points: [
     'Style: Hub (a dashboard with a cover image and three columns) or Classic (the original look), set per device in Settings',
-    'Themes: soft palettes for Hub (Sage, Linen, Blush, Clay, Matcha, Slate, Lavender, Mocha, Charcoal, Nightfall), plus System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow',
+    'Hub themes: Sage, Paper, Linen, Blush, Clay, Matcha, Coastal, Slate, Lavender, Mocha, and dark Academia, Charcoal and Nightfall',
+    'Classic themes: System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow',
     'Your name and colour, used across the app',
     'Your own Home layout',
   ] },
@@ -3322,10 +3354,8 @@ function applyStyle(style) {
   try { localStorage.setItem(STYLE_KEY, style); } catch {}
   if (style === 'hub') {
     loadHubFonts();
-    let savedTheme = null;
-    try { savedTheme = localStorage.getItem('homebase-theme'); } catch {}
-    if (!savedTheme) applyTheme('sage'); // Hub's own palette, unless a theme was already chosen
   }
+  applyTheme(savedThemeFor(style));
 }
 
 function StyleCard() {
@@ -3344,7 +3374,8 @@ function StyleCard() {
     h('p', { class: 'muted small' }, 'How Home Base is laid out on this device. Your theme sets the colours.'),
     h('div', { class: 'style-grid' },
       tile('hub', 'Hub', 'A dashboard with a cover image, serif type and three columns. Best on a computer.'),
-      tile('classic', 'Classic', 'The original look: simple cards, one column on phones.')));
+      tile('classic', 'Classic', 'The original look: simple cards, one column on phones.')),
+    h('p', { class: 'muted small' }, 'Each style has its own set of themes and remembers the one you picked.'));
 }
 
 // ----- cover image -----

@@ -811,6 +811,21 @@ h1, h2 { margin: 0; line-height: 1.2; }
   --accent: #7a5a46; --accent-soft: #efe5dd; --on-accent: #ffffff; --danger: #a8443c; --late: #a8443c; --today: #8a6216;
   --band: #a48c79; --tile: #b59a85; --sidebar: #f6f2ee; color-scheme: light;
 }
+[data-theme="paper"] {
+  --bg: #ffffff; --surface: #ffffff; --surface-2: #f1f1ef; --text: #37352f; --muted: #787774; --line: #e9e9e7;
+  --accent: #6f6c66; --accent-soft: #efeeec; --on-accent: #ffffff; --danger: #b5544a; --late: #b5544a; --today: #94661a;
+  --band: #9f9d98; --tile: #b3aea6; --sidebar: #f7f7f5; color-scheme: light;
+}
+[data-theme="coastal"] {
+  --bg: #fbfcfc; --surface: #ffffff; --surface-2: #eef3f3; --text: #2c3a3d; --muted: #6c7f83; --line: #dfe8e9;
+  --accent: #4b7c84; --accent-soft: #e0edef; --on-accent: #ffffff; --danger: #b04a4a; --late: #b04a4a; --today: #8f6414;
+  --band: #93b6bb; --tile: #c8b393; --sidebar: #f4f8f8; color-scheme: light;
+}
+[data-theme="academia"] {
+  --bg: #1c1714; --surface: #241e1a; --surface-2: #2e2621; --text: #ece2d4; --muted: #a8998a; --line: #3a3029;
+  --accent: #c9a46a; --accent-soft: #3a2f22; --on-accent: #1c1714; --danger: #e07a6a; --late: #e99080; --today: #e3b25c;
+  --band: #5e302d; --tile: #6b5a3e; --sidebar: #211b17; color-scheme: dark;
+}
 [data-theme="charcoal"] {
   --bg: #191919; --surface: #202020; --surface-2: #2a2a2a; --text: #e6e4df; --muted: #9b9a97; --line: #303030;
   --accent: #a3b394; --accent-soft: #2b3128; --on-accent: #191919; --danger: #e06c62; --late: #e98a80; --today: #e3b25c;
@@ -1078,3 +1093,14 @@ h1, h2 { margin: 0; line-height: 1.2; }
     linear-gradient(115deg, var(--accent-soft), var(--surface-2) 55%, var(--accent-soft));
 }
 .cover-tile .hub-cover-theme { height: 64px; }
+
+/* Hub theme tiles: a tiny Hub page in that theme's colours */
+.hub-tile .ht-pic { display: block; overflow: hidden; background: var(--bg); }
+.hub-tile .hub-cover-theme { display: block; height: 26px; }
+.ht-body { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px 8px; }
+.ht-title { font-family: "Lora", Georgia, serif; font-weight: 700; font-size: 15px; color: var(--text); line-height: 1; }
+.ht-band { display: block; height: 7px; border-radius: 1px; background: var(--band); }
+.ht-row { display: flex; gap: 3px; }
+.ht-tile { display: block; width: 18px; height: 14px; border-radius: 2px; background: var(--tile); }
+.hub-tile { background: var(--surface); }
+.hub-tile .tt-name { color: var(--text); }
