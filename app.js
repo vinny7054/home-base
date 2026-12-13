@@ -486,6 +486,7 @@ const state = {
   editingItem: null,
   agendaFrom: null,
   homeEditing: false,
+  draftTask: null,
   jumpOpen: false,
   jumpYear: null,
   searchOpen: false,
@@ -916,18 +917,23 @@ async function deleteList(id) {
   await save(() => store.deleteList(id));
 }
 
+// Typing a name and pressing Enter (or +) opens the full form so the date, who it's for,
+// repeat and notes can be set before saving.
 function addTask(e) {
   e.preventDefault();
   const input = e.target.elements.title;
   const title = input.value.trim();
-  if (!title) return;
   input.value = '';
   const assignee = state.filter === 'mine' ? state.me.id : state.filter === 'theirs' && other() ? other().id : null;
-  save(() => store.createTask({ list_id: state.activeList, title, assignee }));
+  state.draftTask = { title, list_id: state.activeList, assignee, due: null, notes: '', repeat_rule: null };
+  state.editing = 'new';
+  render();
+  setTimeout(() => { if (!title) focusKeep('ed-title'); }, 30);
 }
 
 function TaskEditor() {
-  const t = state.tasks.find((x) => x.id === state.editing);
+  const isNew = state.editing === 'new';
+  const t = isNew ? state.draftTask : state.tasks.find((x) => x.id === state.editing);
   if (!t) { state.editing = null; return null; }
   const close = () => { state.editing = null; render(); };
   const choices = [['', 'Either'], ...state.members.map((m) => [m.id, memberName(m)])];
@@ -950,14 +956,22 @@ function TaskEditor() {
             repeat_rule: f.get('repeat') || null,
           };
           if (patch.repeat_rule && !patch.due) patch.due = todayISO(); // repeating tasks need a date to repeat from
-          Object.assign(t, patch);
           state.editing = null;
+          if (isNew) {
+            if (!String(f.get('title') || '').trim()) { showToast('Give the task a name'); return; }
+            if (patch.list_id !== state.activeList) state.activeList = patch.list_id;
+            state.tasks = [...state.tasks, { ...patch, id: 'tmp-' + uid(), done: false, created_at: new Date().toISOString() }];
+            render();
+            save(() => store.createTask(patch));
+            return;
+          }
+          Object.assign(t, patch);
           render();
           save(() => store.updateTask(t.id, patch));
         },
       },
       h('div', { class: 'sheet-head' },
-        h('h2', {}, 'Edit task'),
+        h('h2', {}, isNew ? 'New task' : 'Edit task'),
         h('button', { type: 'button', class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, icon('x'))),
       h('label', { class: 'field' }, h('span', {}, 'Task'),
         h('input', { name: 'title', value: t.title, 'data-keep': 'ed-title', required: true, maxlength: 200 })),
@@ -987,15 +1001,17 @@ function TaskEditor() {
               h('input', { type: 'radio', name: 'assignee', value: v, checked: (t.assignee || '') === v }),
               h('span', { class: 'seg-btn' }, label))))),
       h('div', { class: 'sheet-actions' },
-        h('button', {
-          type: 'button', class: 'btn danger-text',
-          onclick: () => { state.editing = null; state.tasks = state.tasks.filter((x) => x.id !== t.id); render(); save(() => store.deleteTask(t.id)); },
-        }, icon('trash', 'icon tiny'), 'Delete'),
-        h('button', {
+        isNew
+          ? h('button', { type: 'button', class: 'btn', onclick: close }, 'Cancel')
+          : h('button', {
+              type: 'button', class: 'btn danger-text',
+              onclick: () => { state.editing = null; state.tasks = state.tasks.filter((x) => x.id !== t.id); render(); save(() => store.deleteTask(t.id)); },
+            }, icon('trash', 'icon tiny'), 'Delete'),
+        isNew ? null : h('button', {
           type: 'button', class: 'btn',
           onclick: () => { state.editing = null; sendChat({ ref_type: 'task', ref_id: t.id }); location.hash = '#messages'; },
         }, icon('messages', 'icon tiny'), 'Send to chat'),
-        h('button', { class: 'btn primary' }, 'Save'))));
+        h('button', { class: 'btn primary' }, isNew ? 'Add task' : 'Save'))));
 }
 
 // ----- placeholders for later phases -----
