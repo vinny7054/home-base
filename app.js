@@ -2438,11 +2438,22 @@ function nextDue(rule, due) {
 }
 
 // ---------- themes ----------
+// [id, name, group, dark]. Group is a genre id, or 'basic'/'fun' for Classic.
 const THEMES = [
   ['sage', 'Sage', 'hub'], ['paper', 'Paper', 'hub'], ['linen', 'Linen', 'hub'], ['blush', 'Blush', 'hub'],
   ['clay', 'Clay', 'hub'], ['matcha', 'Matcha', 'hub'], ['coastal', 'Coastal', 'hub'], ['slate', 'Slate', 'hub'],
   ['lavender', 'Lavender', 'hub'], ['mocha', 'Mocha', 'hub'],
-  ['academia', 'Academia', 'hub-dark'], ['charcoal', 'Charcoal', 'hub-dark'], ['nightfall', 'Nightfall', 'hub-dark'],
+  ['academia', 'Academia', 'hub', true], ['charcoal', 'Charcoal', 'hub', true], ['nightfall', 'Nightfall', 'hub', true],
+  ['glass-aurora', 'Aurora', 'glass'], ['glass-lagoon', 'Lagoon', 'glass'], ['glass-peach', 'Peach', 'glass'], ['glass-mint', 'Mint', 'glass'],
+  ['glass-midnight', 'Midnight', 'glass', true], ['glass-graphite', 'Graphite', 'glass', true],
+  ['journal-cream', 'Cream', 'journal'], ['journal-kraft', 'Kraft', 'journal'], ['journal-blossom', 'Blossom', 'journal'], ['journal-mint', 'Mint', 'journal'],
+  ['journal-blueprint', 'Blueprint', 'journal', true], ['journal-chalk', 'Chalkboard', 'journal', true],
+  ['min-snow', 'Snow', 'minimal'], ['min-stone', 'Stone', 'minimal'], ['min-oat', 'Oat', 'minimal'], ['min-fog', 'Fog', 'minimal'],
+  ['min-moss', 'Moss', 'minimal'], ['min-ink', 'Ink', 'minimal', true],
+  ['cyber-day', 'Daylight', 'cyber'], ['cyber-neon', 'Neon', 'cyber', true], ['cyber-synth', 'Synthwave', 'cyber', true],
+  ['cyber-matrix', 'Matrix', 'cyber', true], ['cyber-ice', 'Ice', 'cyber', true], ['cyber-crimson', 'Crimson', 'cyber', true],
+  ['whimsy-meadow', 'Meadow', 'whimsy'], ['whimsy-moss', 'Mossy Wood', 'whimsy'], ['whimsy-seaside', 'Seaside', 'whimsy'],
+  ['whimsy-bakery', 'Bakery', 'whimsy'], ['whimsy-castle', 'Sky Castle', 'whimsy'], ['whimsy-stars', 'Starry Night', 'whimsy', true],
   ['system', 'System', 'basic'], ['light', 'Light', 'basic'], ['dark', 'Dark', 'basic'],
   ['ocean', 'Ocean', 'basic'], ['forest', 'Forest', 'basic'], ['rose', 'Rose', 'basic'], ['midnight', 'Midnight', 'basic'],
   ['fantasy', 'Fantasy', 'fun'], ['cyberpunk', 'Cyberpunk', 'fun'], ['cozy', 'Cozy', 'fun'], ['meadow', 'Meadow', 'fun'],
@@ -2465,20 +2476,22 @@ function loadThemeFonts(id) {
   document.head.appendChild(l);
 }
 
-// Hub and Classic each keep their own theme on this device.
-const isHubTheme = (id) => THEMES.some((t) => t[0] === id && t[2].startsWith('hub'));
+// Each genre keeps its own theme on this device, and so does Classic.
+const themeGroup = (id) => (THEMES.find((t) => t[0] === id) || [])[2];
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 function savedThemeFor(style) {
-  let t = null;
-  try { t = localStorage.getItem(style === 'hub' ? 'homebase-hub-theme' : 'homebase-theme'); } catch {}
   if (style === 'hub') {
-    if (!t) { try { t = localStorage.getItem('homebase-theme'); } catch {} } // picked before Hub had its own set
-    return t && isHubTheme(t) ? t : 'sage';
+    const g = currentGenre();
+    let t = lsGet('homebase-theme-' + g);
+    if (!t && g === 'hub') t = lsGet('homebase-hub-theme') || lsGet('homebase-theme'); // chosen before genres existed
+    return themeGroup(t) === g ? t : genreInfo(g).theme;
   }
-  return t && !isHubTheme(t) ? t : 'system';
+  const t = lsGet('homebase-theme');
+  return ['basic', 'fun'].includes(themeGroup(t)) ? t : 'system';
 }
 function applyTheme(id) {
   document.documentElement.setAttribute('data-theme', id);
-  try { localStorage.setItem(isHub() ? 'homebase-hub-theme' : 'homebase-theme', id); } catch {}
+  try { localStorage.setItem(isHub() ? 'homebase-theme-' + currentGenre() : 'homebase-theme', id); } catch {}
   loadThemeFonts(id);
   try {
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -2503,6 +2516,8 @@ function ThemeCard() {
       h('span', { class: 'tt-name' }, name));
   const note = `Just for this ${'ontouchstart' in window ? 'phone' : 'device'}${o ? ` — ${o.name} can pick her own` : ''}.`;
   if (isHub()) {
+    const gi = genreInfo(currentGenre());
+    const mine = THEMES.filter((t) => t[2] === gi.id);
     const hubTile = ([id, name]) =>
       h('button', {
           class: 'theme-tile hub-tile' + (cur === id ? ' on' : ''), 'data-theme': id, 'aria-pressed': String(cur === id),
@@ -2515,15 +2530,15 @@ function ThemeCard() {
             h('span', { class: 'ht-band' }),
             h('span', { class: 'ht-row' }, h('span', { class: 'ht-tile' }), h('span', { class: 'ht-tile' })))),
         h('span', { class: 'tt-name' }, name));
-    return Card('Hub theme',
-      h('p', { class: 'muted small' }, `${note} Classic has its own themes.`),
+    return Card(`${gi.name} themes`,
+      h('p', { class: 'muted small' }, `${note} Each genre has its own themes.`),
       h('h3', { class: 'theme-group' }, 'Light'),
-      h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'hub').map(hubTile)),
+      h('div', { class: 'theme-grid' }, mine.filter((t) => !t[3]).map(hubTile)),
       h('h3', { class: 'theme-group' }, 'Dark'),
-      h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'hub-dark').map(hubTile)));
+      h('div', { class: 'theme-grid' }, mine.filter((t) => t[3]).map(hubTile)));
   }
-  return Card('Classic theme',
-    h('p', { class: 'muted small' }, `${note} Hub has its own themes.`),
+  return Card('Classic themes',
+    h('p', { class: 'muted small' }, note),
     h('h3', { class: 'theme-group' }, 'Basic'),
     h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'basic').map(tile)),
     h('h3', { class: 'theme-group' }, 'Fun'),
@@ -3287,8 +3302,8 @@ const ABOUT_SECTIONS = [
     'Notifications on your phones when a message arrives, even with the app closed',
   ] },
   { icon: 'settings', title: 'Make it yours', intro: 'Each phone can be set up its own way.', points: [
-    'Style: Hub (a dashboard with a cover image and three columns) or Classic (the original look), set per device in Settings',
-    'Hub themes: Sage, Paper, Linen, Blush, Clay, Matcha, Coastal, Slate, Lavender, Mocha, and dark Academia, Charcoal and Nightfall',
+    'Look: a genre dashboard with a cover image and three columns, or Classic (the original look), set per device in Settings',
+    'Genres (each with its own light and dark themes): Hub, Glass, Journal, Minimal, Cyberpunk and Whimsical',
     'Classic themes: System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow',
     'Your name and colour, used across the app',
     'Your own Home layout',
@@ -3338,14 +3353,31 @@ function canEditGoogle(e) {
 const STYLE_KEY = 'homebase-style';
 const currentStyle = () => (document.documentElement.getAttribute('data-style') === 'classic' ? 'classic' : 'hub');
 const isHub = () => currentStyle() === 'hub';
-const HUB_FONTS = 'family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Josefin+Sans:wght@300;400&family=Bebas+Neue';
 
-function loadHubFonts() {
-  if (document.querySelector('link[data-font="hub"]')) return;
+// Genres: different looks for the dashboard. Each has its own set of themes.
+const GENRES = [
+  { id: 'hub', name: 'Hub', theme: 'sage', desc: 'Notion-style: serif type, soft colour bands, a cover photo.',
+    fonts: 'family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Josefin+Sans:wght@300;400&family=Bebas+Neue' },
+  { id: 'glass', name: 'Glass', theme: 'glass-aurora', desc: 'Frosted-glass panels floating over soft colour.',
+    fonts: 'family=Plus+Jakarta+Sans:wght@300;400;500;600;700' },
+  { id: 'journal', name: 'Journal', theme: 'journal-cream', desc: 'A bullet journal: dotted paper, handwriting, washi tape.',
+    fonts: 'family=Caveat:wght@500;700&family=Shantell+Sans:wght@400;600' },
+  { id: 'minimal', name: 'Minimal', theme: 'min-snow', desc: 'Calm and quiet: light type, hairlines, lots of space.',
+    fonts: 'family=Inter:wght@300;400;500;600' },
+  { id: 'cyber', name: 'Cyberpunk', theme: 'cyber-neon', desc: 'Neon edges, techno type and a glowing grid.',
+    fonts: 'family=Orbitron:wght@500;700;800&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono' },
+  { id: 'whimsy', name: 'Whimsical', theme: 'whimsy-meadow', desc: 'Storybook skies and meadows, soft rounded cards.',
+    fonts: 'family=Fredoka:wght@400;500;600&family=Nunito:wght@400;600;700' },
+];
+const genreInfo = (id) => GENRES.find((g) => g.id === id) || GENRES[0];
+const currentGenre = () => genreInfo(document.documentElement.getAttribute('data-genre') || lsGet('homebase-genre') || 'hub').id;
+
+function loadGenreFonts(id) {
+  if (document.querySelector(`link[data-font="g-${id}"]`)) return;
   const l = document.createElement('link');
   l.rel = 'stylesheet';
-  l.href = `https://fonts.googleapis.com/css2?${HUB_FONTS}&display=swap`;
-  l.dataset.font = 'hub';
+  l.href = `https://fonts.googleapis.com/css2?${genreInfo(id).fonts}&display=swap`;
+  l.dataset.font = 'g-' + id;
   document.head.appendChild(l);
 }
 
@@ -3353,29 +3385,42 @@ function applyStyle(style) {
   document.documentElement.setAttribute('data-style', style);
   try { localStorage.setItem(STYLE_KEY, style); } catch {}
   if (style === 'hub') {
-    loadHubFonts();
+    const g = genreInfo(lsGet('homebase-genre') || 'hub').id;
+    document.documentElement.setAttribute('data-genre', g);
+    loadGenreFonts(g);
+  } else {
+    document.documentElement.removeAttribute('data-genre');
   }
   applyTheme(savedThemeFor(style));
 }
 
+function applyGenre(id) {
+  try { localStorage.setItem('homebase-genre', id); } catch {}
+  applyStyle('hub');
+}
+
 function StyleCard() {
-  loadHubFonts();
-  const cur = currentStyle();
-  const tile = (id, name, desc) =>
-    h('button', { class: 'style-tile' + (cur === id ? ' on' : ''), 'aria-pressed': String(cur === id), onclick: () => { applyStyle(id); render(); } },
-      h('span', { class: 'style-pic style-pic-' + id, 'aria-hidden': 'true' },
-        id === 'hub'
-          ? [h('span', { class: 'sp-cover' }), h('span', { class: 'sp-icon' }), h('span', { class: 'sp-title' }),
-             h('span', { class: 'sp-cols' }, h('span', {}), h('span', {}), h('span', {}))]
-          : [h('span', { class: 'sp-head' }), h('span', { class: 'sp-card' }), h('span', { class: 'sp-card' }), h('span', { class: 'sp-card short' })]),
-      h('span', { class: 'style-name' }, name),
-      h('span', { class: 'style-desc' }, desc));
-  return Card('Style',
-    h('p', { class: 'muted small' }, 'How Home Base is laid out on this device. Your theme sets the colours.'),
-    h('div', { class: 'style-grid' },
-      tile('hub', 'Hub', 'A dashboard with a cover image, serif type and three columns. Best on a computer.'),
-      tile('classic', 'Classic', 'The original look: simple cards, one column on phones.')),
-    h('p', { class: 'muted small' }, 'Each style has its own set of themes and remembers the one you picked.'));
+  const classic = !isHub();
+  const cur = currentGenre();
+  if (!classic) GENRES.forEach((g) => loadGenreFonts(g.id));
+  const tile = (g) =>
+    h('button', { class: 'genre-tile gp-' + g.id + (cur === g.id ? ' on' : ''), 'data-theme': g.theme, 'aria-pressed': String(cur === g.id), onclick: () => { applyGenre(g.id); render(); } },
+      h('span', { class: 'gp-pic', 'aria-hidden': 'true' },
+        h('span', { class: 'gp-cover' }),
+        h('span', { class: 'gp-body' },
+          h('span', { class: 'gp-title' }, 'Aa'),
+          h('span', { class: 'gp-cols' }, h('span', {}), h('span', {}), h('span', {})))),
+      h('span', { class: 'style-name' }, g.name),
+      h('span', { class: 'style-desc' }, g.desc));
+  return Card('Look',
+    h('label', { class: 'toggle-row' },
+      h('span', {}, h('b', {}, 'Classic'), h('span', { class: 'muted small block' }, 'The original simple look, with its own themes. Turn off to choose a genre.')),
+      h('input', { type: 'checkbox', class: 'switch', checked: classic, onchange: (e) => { applyStyle(e.target.checked ? 'classic' : 'hub'); render(); } })),
+    classic ? null : [
+      h('h3', { class: 'theme-group' }, 'Genre'),
+      h('div', { class: 'genre-grid' }, GENRES.map(tile)),
+      h('p', { class: 'muted small' }, 'Each genre has its own themes and remembers the one you picked. Just for this device.'),
+    ]);
 }
 
 // ----- cover image -----
@@ -3655,3 +3700,6 @@ function HubTopbar() {
     trip ? [h('span', { class: 'crumb-sep' }, '/'), h('span', { class: 'crumb' }, trip.name)] : null,
     h('span', { class: 'crumb-right muted' }, new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })));
 }
+
+// Make sure the saved look, genre and theme all agree once the app loads.
+applyStyle(currentStyle());

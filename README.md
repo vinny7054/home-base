@@ -58,8 +58,14 @@ A private chat just for the two of you.
 
 ### Make it yours
 Each device can be set up its own way.
-- **Style:** Hub, a dashboard with a cover image, serif type and three columns (the default, made for computers), or Classic, the original simple look. Hub has a mini calendar, a clock, quick links and a task table, and you can change the cover or upload your own photo
-- **Hub themes:** Sage, Paper, Linen, Blush, Clay, Matcha, Coastal, Slate, Lavender, Mocha, and dark Academia, Charcoal and Nightfall
+- **Look:** pick a genre for the dashboard (a cover image, three columns, a mini calendar, a clock, quick links and a task table), or switch on Classic for the original simple look. Change the cover or upload your own photo
+- **Genres**, each with its own light and dark themes:
+  - **Hub**: Notion-style serif type and soft colour bands (Sage, Paper, Linen, Blush, Clay, Matcha, Coastal, Slate, Lavender, Mocha, Academia, Charcoal, Nightfall)
+  - **Glass**: frosted panels over soft colour (Aurora, Lagoon, Peach, Mint, Midnight, Graphite)
+  - **Journal**: dotted paper, handwriting and washi tape (Cream, Kraft, Blossom, Mint, Blueprint, Chalkboard)
+  - **Minimal**: light type and hairlines (Snow, Stone, Oat, Fog, Moss, Ink)
+  - **Cyberpunk**: neon edges and a glowing grid (Daylight, Neon, Synthwave, Matrix, Ice, Crimson)
+  - **Whimsical**: storybook skies and rounded cards (Meadow, Mossy Wood, Seaside, Bakery, Sky Castle, Starry Night)
 - **Classic themes:** System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow
 - Your name and colour, used across the app
 - Your own Home layout
