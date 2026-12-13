@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 420" preserveAspectRatio="xMidYMid slice">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3ece2"/><stop offset="1" stop-color="#e2d5c4"/></linearGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="2"/><feColorMatrix values="0 0 0 0 .4  0 0 0 0 .35  0 0 0 0 .3  0 0 0 .12 0"/></filter></defs>
+<rect width="1600" height="420" fill="url(#g)"/><rect width="1600" height="420" filter="url(#grain)"/><path d="M0 90 C 400 50 800 130 1600 80" stroke="#c9b8a3" stroke-opacity=".35" stroke-width="2" fill="none"/><path d="M0 150 C 400 110 800 190 1600 140" stroke="#c9b8a3" stroke-opacity=".35" stroke-width="1.5" fill="none"/><path d="M0 220 C 400 180 800 260 1600 210" stroke="#c9b8a3" stroke-opacity=".35" stroke-width="3" fill="none"/><path d="M0 290 C 400 250 800 330 1600 280" stroke="#c9b8a3" stroke-opacity=".35" stroke-width="1.5" fill="none"/><path d="M0 350 C 400 310 800 390 1600 340" stroke="#c9b8a3" stroke-opacity=".35" stroke-width="2" fill="none"/>
+</svg>

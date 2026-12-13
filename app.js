@@ -487,6 +487,8 @@ const state = {
   agendaFrom: null,
   homeEditing: false,
   draftTask: null,
+  coverOpen: false,
+  miniMonth: null,
   jumpOpen: false,
   jumpYear: null,
   searchOpen: false,
@@ -630,7 +632,7 @@ function Shell() {
           icon('info'), h('span', {}, 'About')),
         h('div', { class: 'nav-me' }, h('i', { class: 'dot', style: `background:${safeColor(state.me.color)}` }), state.me.name),
       ),
-      h('main', { class: 'main' }, h('div', { class: 'page' }, view())),
+      h('main', { class: 'main' }, isHub() ? HubTopbar() : null, h('div', { class: 'page' + (isHub() ? ' hub-page' : '') }, view())),
     ),
     state.editing ? TaskEditor() : null,
     state.editingEvent ? EventEditor() : null,
@@ -640,6 +642,7 @@ function Shell() {
     state.editingItem ? ItemEditor() : null,
     state.jumpOpen ? JumpSheet() : null,
     state.searchOpen ? SearchSheet() : null,
+    state.coverOpen ? CoverSheet() : null,
     DEMO ? h('div', { class: 'demo-badge' }, 'Demo mode') : null,
     state.toast ? h('div', { class: 'toast' + (state.toastAction ? ' has-action' : ''), role: 'status' },
       h('span', {}, state.toast),
@@ -696,6 +699,7 @@ async function signOut() {
 
 // ----- home -----
 function HomeView() {
+  if (isHub()) return HubHome();
   const hr = new Date().getHours();
   const greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const layout = homeLayout();
@@ -1229,6 +1233,7 @@ function SettingsView() {
               class: 'swatch' + (state.me.color === c ? ' active' : ''), style: `background:${c}`, 'aria-label': `Colour ${c}`,
               onclick: () => { state.me.color = c; render(); save(() => store.updateMe({ color: c })); },
             }))))),
+    StyleCard(),
     ThemeCard(),
     Card('Household',
       h('ul', { class: 'members' },
@@ -2434,7 +2439,7 @@ function nextDue(rule, due) {
 
 // ---------- themes ----------
 const THEMES = [
-  ['system', 'System', 'basic'], ['light', 'Light', 'basic'], ['dark', 'Dark', 'basic'],
+  ['sage', 'Sage', 'basic'], ['system', 'System', 'basic'], ['light', 'Light', 'basic'], ['dark', 'Dark', 'basic'],
   ['ocean', 'Ocean', 'basic'], ['forest', 'Forest', 'basic'], ['rose', 'Rose', 'basic'], ['midnight', 'Midnight', 'basic'],
   ['fantasy', 'Fantasy', 'fun'], ['cyberpunk', 'Cyberpunk', 'fun'], ['cozy', 'Cozy', 'fun'], ['meadow', 'Meadow', 'fun'],
 ];
@@ -3246,7 +3251,8 @@ const ABOUT_SECTIONS = [
     'Notifications on your phones when a message arrives, even with the app closed',
   ] },
   { icon: 'settings', title: 'Make it yours', intro: 'Each phone can be set up its own way.', points: [
-    'Themes: System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow',
+    'Style: Hub (a dashboard with a cover image and three columns) or Classic (the original look), set per device in Settings',
+    'Themes: Sage, System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow',
     'Your name and colour, used across the app',
     'Your own Home layout',
   ] },
@@ -3286,4 +3292,326 @@ function canEditGoogle(e) {
   if (!e || e.source !== 'google' || !e.google_calendar_id) return false;
   const gc = state.googleCals.find((c) => c.id === e.google_calendar_id);
   return !!(gc && gc.can_write && (gc.member_id === state.me.id || gc.as_ours));
+}
+
+// =====================================================================
+// HUB STYLE — a Notion-inspired, desktop-first look.
+// "Classic" is the original look. Each device remembers its own choice.
+// =====================================================================
+const STYLE_KEY = 'homebase-style';
+const currentStyle = () => (document.documentElement.getAttribute('data-style') === 'classic' ? 'classic' : 'hub');
+const isHub = () => currentStyle() === 'hub';
+const HUB_FONTS = 'family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Josefin+Sans:wght@300;400&family=Bebas+Neue';
+
+function loadHubFonts() {
+  if (document.querySelector('link[data-font="hub"]')) return;
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = `https://fonts.googleapis.com/css2?${HUB_FONTS}&display=swap`;
+  l.dataset.font = 'hub';
+  document.head.appendChild(l);
+}
+
+function applyStyle(style) {
+  document.documentElement.setAttribute('data-style', style);
+  try { localStorage.setItem(STYLE_KEY, style); } catch {}
+  if (style === 'hub') {
+    loadHubFonts();
+    let savedTheme = null;
+    try { savedTheme = localStorage.getItem('homebase-theme'); } catch {}
+    if (!savedTheme) applyTheme('sage'); // Hub's own palette, unless a theme was already chosen
+  }
+}
+
+function StyleCard() {
+  loadHubFonts();
+  const cur = currentStyle();
+  const tile = (id, name, desc) =>
+    h('button', { class: 'style-tile' + (cur === id ? ' on' : ''), 'aria-pressed': String(cur === id), onclick: () => { applyStyle(id); render(); } },
+      h('span', { class: 'style-pic style-pic-' + id, 'aria-hidden': 'true' },
+        id === 'hub'
+          ? [h('span', { class: 'sp-cover' }), h('span', { class: 'sp-icon' }), h('span', { class: 'sp-title' }),
+             h('span', { class: 'sp-cols' }, h('span', {}), h('span', {}), h('span', {}))]
+          : [h('span', { class: 'sp-head' }), h('span', { class: 'sp-card' }), h('span', { class: 'sp-card' }), h('span', { class: 'sp-card short' })]),
+      h('span', { class: 'style-name' }, name),
+      h('span', { class: 'style-desc' }, desc));
+  return Card('Style',
+    h('p', { class: 'muted small' }, 'How Home Base is laid out on this device. Your theme sets the colours.'),
+    h('div', { class: 'style-grid' },
+      tile('hub', 'Hub', 'A dashboard with a cover image, serif type and three columns. Best on a computer.'),
+      tile('classic', 'Classic', 'The original look: simple cards, one column on phones.')));
+}
+
+// ----- cover image -----
+const COVERS = [['sage', 'Sage leaves'], ['linen', 'Linen'], ['dusk', 'Dusk hills'], ['terrazzo', 'Terrazzo']];
+function coverChoice() {
+  let c = 'sage';
+  try { c = localStorage.getItem('homebase-cover') || 'sage'; } catch {}
+  return c;
+}
+function coverUrl() {
+  const c = coverChoice();
+  if (c === 'none') return null;
+  if (c === 'custom') { try { return localStorage.getItem('homebase-cover-img'); } catch { return null; } }
+  return `covers/${COVERS.some(([k]) => k === c) ? c : 'sage'}.svg`;
+}
+function setCover(c, img) {
+  try {
+    localStorage.setItem('homebase-cover', c);
+    if (img) localStorage.setItem('homebase-cover-img', img);
+  } catch { showToast('That photo is too big to keep on this device. Try a smaller one.'); return; }
+  state.coverOpen = false;
+  render();
+}
+async function uploadCover(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const blob = await shrinkImage(file, 1800, 0.8);
+    setCover('custom', await blobToDataURL(blob));
+  } catch (err) { showToast(err.message || 'Couldn’t use that photo'); }
+}
+function CoverSheet() {
+  const close = () => { state.coverOpen = false; render(); };
+  const cur = coverChoice();
+  return h('div', { class: 'sheet-backdrop', onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Change cover' },
+      h('div', { class: 'sheet-head' }, h('h2', {}, 'Cover'), h('button', { type: 'button', class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, icon('x'))),
+      h('div', { class: 'cover-pick' },
+        COVERS.map(([k, label]) =>
+          h('button', { class: 'cover-tile' + (cur === k ? ' on' : ''), onclick: () => setCover(k) },
+            h('img', { src: `covers/${k}.svg`, alt: '' }), h('span', {}, label)))),
+      h('div', { class: 'btn-row' },
+        h('label', { class: 'btn' }, 'Upload a photo…', h('input', { type: 'file', accept: 'image/*', class: 'visually-hidden', onchange: uploadCover })),
+        h('button', { class: 'btn danger-text', onclick: () => setCover('none') }, 'No cover')),
+      h('p', { class: 'muted small' }, 'The cover is saved on this device only.')));
+}
+
+// ----- new widgets -----
+function MiniCalCard() {
+  const t = todayISO();
+  const ym = state.miniMonth || t.slice(0, 7);
+  const [y, m] = ym.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const start = isoDate(new Date(y, m - 1, 1 - first.getDay()));
+  const weeks = Math.ceil((first.getDay() + new Date(y, m, 0).getDate()) / 7);
+  const end = addDays(start, weeks * 7 - 1);
+  const evMap = eventsByDay(start, end);
+  const shift = (n) => { const d = new Date(y, m - 1 + n, 1); state.miniMonth = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; if (n) scheduleRefresh(); render(); };
+  return h('section', { class: 'card mini-cal' },
+    h('div', { class: 'mini-head' },
+      h('button', { class: 'mini-nav', 'aria-label': 'Previous month', onclick: () => shift(-1) }, '‹'),
+      h('span', {}, first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
+      h('button', { class: 'mini-nav', 'aria-label': 'Next month', onclick: () => shift(1) }, '›')),
+    h('div', { class: 'mini-grid' },
+      ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x) => h('span', { class: 'mini-wd' }, x)),
+      [...Array(weeks * 7)].map((_, i) => {
+        const d = addDays(start, i);
+        const has = (evMap.get(d) || []).length;
+        return h('button', {
+            class: 'mini-day' + (d.slice(0, 7) !== ym ? ' out' : '') + (d === t ? ' today' : '') + (has ? ' has' : ''),
+            'aria-label': `${dayLabel(d)}${has ? `, ${has} event${has === 1 ? '' : 's'}` : ''}`,
+            onclick: () => { state.calView = state.calView === 'agenda' ? 'week' : state.calView; jumpTo(d); location.hash = '#calendar'; },
+          }, String(Number(d.slice(8))));
+      })));
+}
+
+function ClockCard() {
+  const now = new Date();
+  const parts = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }).match(/(\d+):(\d+)\s*(\w+)?/) || [];
+  return h('section', { class: 'card clock-card', 'aria-label': 'Clock' },
+    h('div', { class: 'clock-tile' }, h('b', { class: 'clock-h' }, pad2(Number(parts[1] || now.getHours()))), h('span', { class: 'clock-ampm' }, (parts[3] || '').toUpperCase())),
+    h('div', { class: 'clock-tile' }, h('b', { class: 'clock-m' }, parts[2] || pad2(now.getMinutes())), h('span', { class: 'clock-day' }, now.toLocaleDateString(undefined, { weekday: 'long' }).toUpperCase())));
+}
+// keep the clock ticking without redrawing the page
+setInterval(() => {
+  const hEl = document.querySelector('.clock-h');
+  if (!hEl) return;
+  const now = new Date();
+  const parts = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }).match(/(\d+):(\d+)\s*(\w+)?/) || [];
+  document.querySelectorAll('.clock-h').forEach((x) => { x.textContent = pad2(Number(parts[1])); });
+  document.querySelectorAll('.clock-m').forEach((x) => { x.textContent = parts[2]; });
+  document.querySelectorAll('.clock-ampm').forEach((x) => { x.textContent = (parts[3] || '').toUpperCase(); });
+  document.querySelectorAll('.clock-day').forEach((x) => { x.textContent = now.toLocaleDateString(undefined, { weekday: 'long' }).toUpperCase(); });
+}, 15000);
+
+function LinksCard() {
+  const upcoming = state.trips.filter(tripIsUpcoming).sort((a, b) => a.starts_on.localeCompare(b.starts_on)).slice(0, 2);
+  const link = (href, ic, label, onclick) => h('li', {}, h('a', { href, class: 'qlink', onclick }, icon(ic, 'icon tiny'), h('span', {}, label)));
+  return Card('Quick links',
+    h('ul', { class: 'qlinks' },
+      link('#calendar', 'calendar', 'Calendar'),
+      state.lists.map((l) => link('#todo', 'todo', l.name, () => { state.activeList = l.id; })),
+      upcoming.map((t) => link('#trip-' + t.id, 'trips', t.name)),
+      link('#messages', 'messages', 'Messages'),
+      link('#account', 'settings', 'Settings')));
+}
+
+function TasksTableCard() {
+  const t = todayISO();
+  const open = state.tasks.filter((x) => !x.done).sort(byDue).slice(0, 8);
+  const total = state.tasks.filter((x) => !x.done).length;
+  return Card('Get things done',
+    h('div', { class: 'ntable-wrap' },
+      h('table', { class: 'ntable' },
+        h('thead', {}, h('tr', {},
+          h('th', {}, 'Task'), h('th', { class: 'c-done' }, 'Done'), h('th', {}, 'Due'), h('th', {}, 'Who'), h('th', { class: 'c-list' }, 'List'))),
+        h('tbody', {},
+          open.map((x) => {
+            const who = state.members.find((m) => m.id === x.assignee);
+            const list = state.lists.find((l) => l.id === x.list_id);
+            const late = x.due && x.due < t;
+            return h('tr', {},
+              h('td', {}, h('button', { class: 'tlink', onclick: () => { state.editing = x.id; render(); } }, x.title)),
+              h('td', { class: 'c-done' }, h('button', { class: 'nbox', 'aria-label': `Mark “${x.title}” done`, onclick: () => toggleTask(x) })),
+              h('td', { class: late ? 'late' : '' }, x.due ? fmtDue(x.due) : ''),
+              h('td', {}, who ? h('span', { class: 'ntag', style: `--c:${safeColor(who.color)}` }, memberName(who)) : h('span', { class: 'ntag' }, 'Either')),
+              h('td', { class: 'c-list' }, list ? h('span', { class: 'ntag plain' }, list.name) : ''));
+          }),
+          h('tr', { class: 'new-row' }, h('td', { colspan: 5 },
+            h('button', { class: 'tlink muted', onclick: () => { state.draftTask = { title: '', list_id: state.activeList || (state.lists[0] || {}).id, assignee: null, due: null, notes: '', repeat_rule: null }; state.editing = 'new'; render(); setTimeout(() => focusKeep('ed-title'), 30); } }, '+ New')))))),
+    total > open.length ? h('a', { href: '#todo', class: 'link' }, `All ${total} open tasks →`) : null);
+}
+
+// ----- hub layout (three columns) -----
+const HUB_CARDS = {
+  ...HOME_CARDS,
+  minical: { name: 'Mini calendar', render: () => MiniCalCard() },
+  clock: { name: 'Clock', render: () => ClockCard() },
+  links: { name: 'Quick links', render: () => LinksCard() },
+  tasks: { name: 'Get things done (task table)', render: () => TasksTableCard() },
+};
+const HUB_COLS = [['left', 'Left'], ['mid', 'Middle'], ['right', 'Right']];
+const HUB_DEFAULT = { left: ['minical', 'clock', 'links'], mid: ['today', 'tasks', 'trip'], right: ['due', 'messages', 'open'], hidden: [] };
+const HUB_KEY = 'homebase-hub-layout';
+
+function hubLayout() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(HUB_KEY) || 'null'); } catch {}
+  const l = { left: [], mid: [], right: [], hidden: [] };
+  const seen = new Set();
+  for (const [c] of HUB_COLS) {
+    for (const id of (saved && Array.isArray(saved[c]) ? saved[c] : HUB_DEFAULT[c])) {
+      if (HUB_CARDS[id] && !seen.has(id)) { l[c].push(id); seen.add(id); }
+    }
+  }
+  for (const [c] of HUB_COLS) for (const id of HUB_DEFAULT[c]) if (!seen.has(id)) { l[c].push(id); seen.add(id); }
+  l.hidden = (saved && Array.isArray(saved.hidden) ? saved.hidden : []).filter((id) => HUB_CARDS[id]);
+  return l;
+}
+function saveHubLayout(l) {
+  try { if (l) localStorage.setItem(HUB_KEY, JSON.stringify(l)); else localStorage.removeItem(HUB_KEY); } catch {}
+  render();
+}
+function hubColOf(l, id) { return HUB_COLS.map(([c]) => c).find((c) => l[c].includes(id)); }
+function moveHub(id, dir) {
+  const l = hubLayout(); const c = hubColOf(l, id); const a = l[c]; const i = a.indexOf(id), j = i + dir;
+  if (j < 0 || j >= a.length) return;
+  [a[i], a[j]] = [a[j], a[i]];
+  saveHubLayout(l);
+}
+function moveHubCol(id, dir) {
+  const l = hubLayout(); const cols = HUB_COLS.map(([c]) => c);
+  const c = hubColOf(l, id); const ni = cols.indexOf(c) + dir;
+  if (ni < 0 || ni >= cols.length) return;
+  const i = l[c].indexOf(id);
+  l[c].splice(i, 1);
+  const target = l[cols[ni]];
+  target.splice(Math.min(i, target.length), 0, id);
+  saveHubLayout(l);
+}
+function toggleHub(id) {
+  const l = hubLayout();
+  l.hidden = l.hidden.includes(id) ? l.hidden.filter((x) => x !== id) : [...l.hidden, id];
+  saveHubLayout(l);
+}
+
+function HubCover(editable) {
+  const url = coverUrl();
+  return h('div', { class: 'hub-cover' + (url ? '' : ' no-cover') },
+    url ? h('img', { src: url, alt: '', class: 'hub-cover-img' }) : null,
+    editable ? h('button', { class: 'cover-btn', onclick: () => { state.coverOpen = true; render(); } }, url ? 'Change cover' : 'Add cover') : null);
+}
+
+function HubHomeContent(layout, { editable = false } = {}) {
+  const hr = new Date().getHours();
+  const greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const col = (c) => h('div', { class: `hub-col hub-col-${c === 'mid' ? 'mid' : 'side'} hub-${c}` },
+    layout[c].filter((id) => !layout.hidden.includes(id)).map((id) => HUB_CARDS[id].render()));
+  return [
+    HubCover(editable),
+    h('div', { class: 'hub-title-block' },
+      icon('logo', 'icon hub-page-icon'),
+      h('h1', { class: 'hub-title' }, APP),
+      h('p', { class: 'hub-sub' }, `${greet}, ${state.me.name} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`)),
+    h('div', { class: 'hub-grid' }, col('left'), col('mid'), col('right')),
+  ];
+}
+
+function HubHome() {
+  const layout = hubLayout();
+  if (!state.homeEditing) {
+    return [
+      HubHomeContent(layout, { editable: true }),
+      h('button', { class: 'link muted home-edit-link', onclick: () => { state.homeEditing = true; render(); window.scrollTo(0, 0); } }, 'Edit Home'),
+    ];
+  }
+  const row = (id, c, i, arr) => {
+    const hidden = layout.hidden.includes(id);
+    const ci = HUB_COLS.findIndex(([k]) => k === c);
+    const nm = HUB_CARDS[id].name;
+    return h('div', { class: 'home-item' + (hidden ? ' is-hidden' : '') },
+      h('div', { class: 'home-tools' },
+        h('b', {}, nm),
+        h('button', { class: 'icon-btn', 'aria-label': `Move ${nm} to the left column`, disabled: ci === 0, onclick: () => moveHubCol(id, -1) }, '←'),
+        h('button', { class: 'icon-btn', 'aria-label': `Move ${nm} up`, disabled: i === 0, onclick: () => moveHub(id, -1) }, '↑'),
+        h('button', { class: 'icon-btn', 'aria-label': `Move ${nm} down`, disabled: i === arr.length - 1, onclick: () => moveHub(id, 1) }, '↓'),
+        h('button', { class: 'icon-btn', 'aria-label': `Move ${nm} to the right column`, disabled: ci === HUB_COLS.length - 1, onclick: () => moveHubCol(id, 1) }, '→'),
+        h('button', { class: 'btn small-btn', onclick: () => toggleHub(id) }, hidden ? 'Show' : 'Hide')));
+  };
+  return [
+    Header('Edit Home'),
+    h('p', { class: 'muted small edit-hint' }, `Move sections between columns with ← →, reorder with ↑ ↓, and Hide what you don’t need. On a phone the columns stack. Only changes this ${isDesktopLayout() ? 'computer' : 'phone'}.`),
+    h('div', { class: 'hub-edit-cols' },
+      HUB_COLS.map(([c, label]) =>
+        h('div', { class: 'hub-edit-col' },
+          h('h3', { class: 'theme-group' }, label),
+          layout[c].length ? layout[c].map((id, i, arr) => row(id, c, i, arr)) : h('p', { class: 'muted small' }, 'Empty')))),
+    h('div', { class: 'btn-row home-edit-actions' },
+      h('button', { class: 'btn primary', onclick: () => { state.homeEditing = false; render(); } }, 'Done'),
+      h('button', { class: 'btn', onclick: () => saveHubLayout(null) }, 'Reset')),
+    HubPreview(layout),
+  ];
+}
+
+function HubPreview(layout) {
+  if (isDesktopLayout()) {
+    return h('section', { class: 'home-preview-wrap is-desktop' },
+      h('h3', { class: 'theme-group' }, 'Preview · computer'),
+      h('div', { class: 'laptop', role: 'img', 'aria-label': 'Preview of your Home screen on a computer' },
+        h('div', { class: 'laptop-screen' },
+          h('div', { class: 'preview-zoom pv-desktop pv-hub', inert: true, 'aria-hidden': 'true' },
+            h('aside', { class: 'pv-side' },
+              h('div', { class: 'pv-brand' }, icon('logo', 'icon brand-icon'), h('span', {}, APP)),
+              TABS.map(([id, label]) => h('div', { class: 'pv-nav' + (id === 'home' ? ' active' : '') }, icon(id), h('span', {}, label)))),
+            h('div', { class: 'pv-main' }, h('div', { class: 'page hub-page' }, HubHomeContent(layout))))),
+        h('div', { class: 'laptop-base' })));
+  }
+  return h('section', { class: 'home-preview-wrap' },
+    h('h3', { class: 'theme-group' }, 'Preview · phone'),
+    h('div', { class: 'phone-frame', role: 'img', 'aria-label': 'Preview of your Home screen on a phone' },
+      h('div', { class: 'phone-screen' },
+        h('div', { class: 'preview-zoom pv-phone pv-hub', inert: true, 'aria-hidden': 'true' }, HubHomeContent(layout)))));
+}
+
+// Top bar on computers: breadcrumb like Notion.
+const ROUTE_LABELS = { home: 'Home', calendar: 'Calendar', todo: 'To-do', trips: 'Trips', messages: 'Messages', account: 'Settings', about: 'About' };
+function HubTopbar() {
+  const trip = state.openTrip ? state.trips.find((x) => x.id === state.openTrip) : null;
+  return h('div', { class: 'hub-topbar' },
+    h('a', { href: '#home', class: 'crumb' }, icon('logo', 'icon tiny'), APP),
+    state.route !== 'home' ? [h('span', { class: 'crumb-sep' }, '/'), h('a', { href: '#' + state.route, class: 'crumb' }, ROUTE_LABELS[state.route] || '')] : null,
+    trip ? [h('span', { class: 'crumb-sep' }, '/'), h('span', { class: 'crumb' }, trip.name)] : null,
+    h('span', { class: 'crumb-right muted' }, new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })));
 }
