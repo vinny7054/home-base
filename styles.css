@@ -18,6 +18,9 @@
   --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-head: var(--font-body);
   --font-size: 16px;
+  --band: color-mix(in srgb, var(--accent) 55%, var(--surface));
+  --tile: color-mix(in srgb, var(--accent) 35%, var(--surface-2));
+  --sidebar: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
   color-scheme: light;
 }
 :root { --nav-h: 64px; }
@@ -771,6 +774,53 @@ h1, h2 { margin: 0; line-height: 1.2; }
   --band: #b8c0b1; --tile: #d9cac5; --sidebar: #f7f6f3;
   color-scheme: light;
 }
+/* Soft palettes for Hub: muted, paper-like, one calm accent each.
+   --band = section headers, --tile = clock and today, --sidebar = left menu */
+[data-theme="linen"] {
+  --bg: #fdfcf9; --surface: #ffffff; --surface-2: #f4f0e9; --text: #3a342c; --muted: #857b6e; --line: #ebe5da;
+  --accent: #9c7350; --accent-soft: #f2e8dc; --on-accent: #ffffff; --danger: #b5544a; --late: #b5544a; --today: #94661a;
+  --band: #c2ae93; --tile: #b99c80; --sidebar: #f7f4ee; color-scheme: light;
+}
+[data-theme="blush"] {
+  --bg: #fffdfc; --surface: #ffffff; --surface-2: #f8efed; --text: #3d3433; --muted: #8a7a78; --line: #efe3e0;
+  --accent: #a8706c; --accent-soft: #f6e7e5; --on-accent: #ffffff; --danger: #b04a4a; --late: #b04a4a; --today: #9a6418;
+  --band: #cfaaa5; --tile: #bf938d; --sidebar: #faf5f4; color-scheme: light;
+}
+[data-theme="clay"] {
+  --bg: #fffcf9; --surface: #ffffff; --surface-2: #f6ece5; --text: #3b2f29; --muted: #8a776b; --line: #eee0d6;
+  --accent: #a95d3b; --accent-soft: #f6e2d6; --on-accent: #ffffff; --danger: #b0413b; --late: #b0413b; --today: #8f6414;
+  --band: #c99a7e; --tile: #bd8466; --sidebar: #faf4ef; color-scheme: light;
+}
+[data-theme="matcha"] {
+  --bg: #fcfcf8; --surface: #ffffff; --surface-2: #f0f0e6; --text: #33342b; --muted: #7a7b6b; --line: #e5e5d6;
+  --accent: #6a703f; --accent-soft: #e9eada; --on-accent: #ffffff; --danger: #a8493f; --late: #a8493f; --today: #8a6514;
+  --band: #a3a87f; --tile: #bcaf8c; --sidebar: #f6f6ef; color-scheme: light;
+}
+[data-theme="slate"] {
+  --bg: #fdfdfd; --surface: #ffffff; --surface-2: #eff2f5; --text: #2f3437; --muted: #737e88; --line: #e2e6ea;
+  --accent: #5a7590; --accent-soft: #e4ebf2; --on-accent: #ffffff; --danger: #b04a4a; --late: #b04a4a; --today: #8f6414;
+  --band: #9fb0c0; --tile: #8fa3b6; --sidebar: #f5f7f8; color-scheme: light;
+}
+[data-theme="lavender"] {
+  --bg: #fdfcfe; --surface: #ffffff; --surface-2: #f2eff6; --text: #36323d; --muted: #7f788a; --line: #e7e3ee;
+  --accent: #7e6c9e; --accent-soft: #ece7f5; --on-accent: #ffffff; --danger: #ad4a5a; --late: #ad4a5a; --today: #8f6414;
+  --band: #b2a6c6; --tile: #b9a3bf; --sidebar: #f7f5f9; color-scheme: light;
+}
+[data-theme="mocha"] {
+  --bg: #fcfaf8; --surface: #ffffff; --surface-2: #f1ebe5; --text: #352b25; --muted: #7f7066; --line: #e8dfd7;
+  --accent: #7a5a46; --accent-soft: #efe5dd; --on-accent: #ffffff; --danger: #a8443c; --late: #a8443c; --today: #8a6216;
+  --band: #a48c79; --tile: #b59a85; --sidebar: #f6f2ee; color-scheme: light;
+}
+[data-theme="charcoal"] {
+  --bg: #191919; --surface: #202020; --surface-2: #2a2a2a; --text: #e6e4df; --muted: #9b9a97; --line: #303030;
+  --accent: #a3b394; --accent-soft: #2b3128; --on-accent: #191919; --danger: #e06c62; --late: #e98a80; --today: #e3b25c;
+  --band: #4c5846; --tile: #6e5a56; --sidebar: #202020; color-scheme: dark;
+}
+[data-theme="nightfall"] {
+  --bg: #15181d; --surface: #1b1f25; --surface-2: #232830; --text: #e3e6ea; --muted: #949ba5; --line: #2b313a;
+  --accent: #93abc6; --accent-soft: #1f2a36; --on-accent: #15181d; --danger: #e06c6c; --late: #ec8a8a; --today: #e3b25c;
+  --band: #3f4e60; --tile: #5d5168; --sidebar: #1b1f25; color-scheme: dark;
+}
 :root[data-style="hub"] {
   --band-fallback: color-mix(in srgb, var(--accent) 55%, var(--surface));
   --tile-fallback: color-mix(in srgb, var(--accent) 28%, var(--surface-2));
@@ -825,7 +875,7 @@ h1, h2 { margin: 0; line-height: 1.2; }
   .hub-topbar .crumb-sep { color: var(--muted); }
   .hub-topbar .crumb-right { margin-left: auto; font-size: 13px; }
   :root[data-style="hub"] .route-home .hub-topbar { position: absolute; left: 240px; right: 0; background: transparent; backdrop-filter: none; }
-  :root[data-style="hub"] .route-home .hub-topbar .crumb { background: rgb(255 255 255 / .75); }
+  :root[data-style="hub"] .route-home .hub-topbar .crumb { background: color-mix(in srgb, var(--bg) 80%, transparent); }
 }
 
 /* ---------- page headers (non-home pages) ---------- */
@@ -1013,3 +1063,18 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .pv-hub.pv-desktop .hub-grid { grid-template-columns: 220px minmax(0, 1fr) 250px; grid-template-areas: "left mid right"; padding: 8px 40px 0; }
 .pv-hub.pv-desktop .hub-title-block { padding: 0 40px; }
 :root[data-style="hub"] .route-home .page.hub-page { padding-left: 0; padding-right: 0; max-width: none; }
+
+/* theme tiles show each palette's band and tile colours */
+.theme-tile .tt-line { background: var(--band, var(--line)); }
+.theme-tile .tt-pill { background: var(--tile, var(--accent)); }
+
+/* "Match theme" cover: soft washes in the theme's own colours */
+.hub-cover-theme {
+  width: 100%; height: 100%;
+  background:
+    radial-gradient(60% 120% at 12% 110%, var(--band) 0%, transparent 70%),
+    radial-gradient(45% 90% at 78% 0%, var(--tile) 0%, transparent 72%),
+    radial-gradient(40% 80% at 55% 100%, color-mix(in srgb, var(--accent) 45%, transparent) 0%, transparent 70%),
+    linear-gradient(115deg, var(--accent-soft), var(--surface-2) 55%, var(--accent-soft));
+}
+.cover-tile .hub-cover-theme { height: 64px; }

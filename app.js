@@ -2439,7 +2439,10 @@ function nextDue(rule, due) {
 
 // ---------- themes ----------
 const THEMES = [
-  ['sage', 'Sage', 'basic'], ['system', 'System', 'basic'], ['light', 'Light', 'basic'], ['dark', 'Dark', 'basic'],
+  ['sage', 'Sage', 'soft'], ['linen', 'Linen', 'soft'], ['blush', 'Blush', 'soft'], ['clay', 'Clay', 'soft'],
+  ['matcha', 'Matcha', 'soft'], ['slate', 'Slate', 'soft'], ['lavender', 'Lavender', 'soft'], ['mocha', 'Mocha', 'soft'],
+  ['charcoal', 'Charcoal', 'soft'], ['nightfall', 'Nightfall', 'soft'],
+  ['system', 'System', 'basic'], ['light', 'Light', 'basic'], ['dark', 'Dark', 'basic'],
   ['ocean', 'Ocean', 'basic'], ['forest', 'Forest', 'basic'], ['rose', 'Rose', 'basic'], ['midnight', 'Midnight', 'basic'],
   ['fantasy', 'Fantasy', 'fun'], ['cyberpunk', 'Cyberpunk', 'fun'], ['cozy', 'Cozy', 'fun'], ['meadow', 'Meadow', 'fun'],
 ];
@@ -2488,6 +2491,8 @@ function ThemeCard() {
       h('span', { class: 'tt-name' }, name));
   return Card('Theme',
     h('p', { class: 'muted small' }, `Just for this ${'ontouchstart' in window ? 'phone' : 'device'}${o ? ` — ${o.name} can pick her own` : ''}.`),
+    h('h3', { class: 'theme-group' }, 'Soft · made for Hub'),
+    h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'soft').map(tile)),
     h('h3', { class: 'theme-group' }, 'Basic'),
     h('div', { class: 'theme-grid' }, THEMES.filter((t) => t[2] === 'basic').map(tile)),
     h('h3', { class: 'theme-group' }, 'Fun'),
@@ -3252,7 +3257,7 @@ const ABOUT_SECTIONS = [
   ] },
   { icon: 'settings', title: 'Make it yours', intro: 'Each phone can be set up its own way.', points: [
     'Style: Hub (a dashboard with a cover image and three columns) or Classic (the original look), set per device in Settings',
-    'Themes: Sage, System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow',
+    'Themes: soft palettes for Hub (Sage, Linen, Blush, Clay, Matcha, Slate, Lavender, Mocha, Charcoal, Nightfall), plus System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow',
     'Your name and colour, used across the app',
     'Your own Home layout',
   ] },
@@ -3345,13 +3350,13 @@ function StyleCard() {
 // ----- cover image -----
 const COVERS = [['sage', 'Sage leaves'], ['linen', 'Linen'], ['dusk', 'Dusk hills'], ['terrazzo', 'Terrazzo']];
 function coverChoice() {
-  let c = 'sage';
-  try { c = localStorage.getItem('homebase-cover') || 'sage'; } catch {}
+  let c = 'theme';
+  try { c = localStorage.getItem('homebase-cover') || 'theme'; } catch {}
   return c;
 }
 function coverUrl() {
   const c = coverChoice();
-  if (c === 'none') return null;
+  if (c === 'none' || c === 'theme') return null;
   if (c === 'custom') { try { return localStorage.getItem('homebase-cover-img'); } catch { return null; } }
   return `covers/${COVERS.some(([k]) => k === c) ? c : 'sage'}.svg`;
 }
@@ -3379,6 +3384,8 @@ function CoverSheet() {
     h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Change cover' },
       h('div', { class: 'sheet-head' }, h('h2', {}, 'Cover'), h('button', { type: 'button', class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, icon('x'))),
       h('div', { class: 'cover-pick' },
+        h('button', { class: 'cover-tile' + (cur === 'theme' ? ' on' : ''), onclick: () => setCover('theme') },
+          h('div', { class: 'hub-cover-theme' }), h('span', {}, 'Match theme')),
         COVERS.map(([k, label]) =>
           h('button', { class: 'cover-tile' + (cur === k ? ' on' : ''), onclick: () => setCover(k) },
             h('img', { src: `covers/${k}.svg`, alt: '' }), h('span', {}, label)))),
@@ -3529,9 +3536,11 @@ function toggleHub(id) {
 
 function HubCover(editable) {
   const url = coverUrl();
-  return h('div', { class: 'hub-cover' + (url ? '' : ' no-cover') },
+  const themed = coverChoice() === 'theme';
+  return h('div', { class: 'hub-cover' + (url || themed ? '' : ' no-cover') },
     url ? h('img', { src: url, alt: '', class: 'hub-cover-img' }) : null,
-    editable ? h('button', { class: 'cover-btn', onclick: () => { state.coverOpen = true; render(); } }, url ? 'Change cover' : 'Add cover') : null);
+    themed ? h('div', { class: 'hub-cover-theme', 'aria-hidden': 'true' }) : null,
+    editable ? h('button', { class: 'cover-btn', onclick: () => { state.coverOpen = true; render(); } }, url || themed ? 'Change cover' : 'Add cover') : null);
 }
 
 function HubHomeContent(layout, { editable = false } = {}) {

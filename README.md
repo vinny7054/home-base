@@ -59,7 +59,7 @@ A private chat just for the two of you.
 ### Make it yours
 Each device can be set up its own way.
 - **Style:** Hub, a dashboard with a cover image, serif type and three columns (the default, made for computers), or Classic, the original simple look. Hub has a mini calendar, a clock, quick links and a task table, and you can change the cover or upload your own photo
-- **Themes:** Sage, System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow
+- **Themes:** soft palettes made for Hub (Sage, Linen, Blush, Clay, Matcha, Slate, Lavender, Mocha, and dark Charcoal and Nightfall), plus System, Light, Dark, Ocean, Forest, Rose, Midnight, plus Fantasy, Cyberpunk, Cozy and Meadow
 - Your name and colour, used across the app
 - Your own Home layout
 
