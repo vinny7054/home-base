@@ -20,6 +20,8 @@ Only the two accounts you list can sign in, and everything stays private to your
 Your day at a glance as soon as you open the app.
 - To-dos due today or overdue, and how many open tasks each of you has
 - The latest message, today's plans for both of you, and a countdown to your next trip
+- This week at a glance: each day's events and tasks due
+- Current weather with a 12-hour and 7-day forecast (from [Open-Meteo](https://open-meteo.com/), no account needed)
 - Rearrange or hide sections with **Edit Home**, with a live preview for phone or computer
 
 ### Calendar

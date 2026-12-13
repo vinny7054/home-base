@@ -488,7 +488,11 @@ const state = {
   homeEditing: false,
   draftTask: null,
   coverOpen: false,
-  miniMonth: null,
+  weatherOpen: false,
+  weather: null,
+  miniWeek: null,
+  prevRoute: null,
+  signingIn: false,
   jumpOpen: false,
   jumpYear: null,
   searchOpen: false,
@@ -643,6 +647,7 @@ function Shell() {
     state.jumpOpen ? JumpSheet() : null,
     state.searchOpen ? SearchSheet() : null,
     state.coverOpen ? CoverSheet() : null,
+    state.weatherOpen ? WeatherSheet() : null,
     DEMO ? h('div', { class: 'demo-badge' }, 'Demo mode') : null,
     state.toast ? h('div', { class: 'toast' + (state.toastAction ? ' has-action' : ''), role: 'status' },
       h('span', {}, state.toast),
@@ -684,16 +689,23 @@ function SignIn() {
 
 async function signIn(memberId) {
   state.error = '';
+  state.signingIn = true;
   try {
     await store.signIn(memberId);
     if (store.demo) await startSession();
   } catch (e) { state.error = e.message; render(); }
 }
+function goHome() {
+  history.replaceState(null, '', location.pathname + location.search + '#home');
+  state.route = 'home';
+  state.openTrip = null;
+}
 async function signOut() {
   await store.signOut();
   state.me = null;
   state.editing = null;
-  location.hash = '#home';
+  state.homeEditing = false;
+  goHome();
   render();
 }
 
@@ -756,20 +768,21 @@ function OpenTasksCard() {
 
 // ----- customisable Home layout (saved on this device) -----
 const HOME_CARDS = {
+  weather: { name: 'Weather', render: () => WeatherCard() },
   due: { name: 'Due today and overdue', render: () => DueCard() },
   today: { name: 'Today’s calendar', render: () => TodayCard() },
   open: { name: 'Open tasks', render: () => OpenTasksCard() },
   messages: { name: 'Messages', render: () => MessagesCard() },
   trip: { name: 'Next trip', render: () => NextTripCard() },
 };
-const HOME_DEFAULT = ['due', 'open', 'messages', 'today', 'trip'];
+const HOME_DEFAULT = ['weather', 'due', 'open', 'messages', 'today', 'trip'];
 const HOME_KEY = 'homebase-home-layout';
 
 function homeLayout() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(HOME_KEY) || 'null'); } catch {}
   const order = (saved && Array.isArray(saved.order) ? saved.order : []).filter((id) => HOME_CARDS[id]);
-  for (const id of HOME_DEFAULT) if (!order.includes(id)) order.push(id); // new sections appear at the end
+  HOME_DEFAULT.forEach((id, i) => { if (!order.includes(id)) order.splice(Math.min(i, order.length), 0, id); }); // new sections land in their default spot
   const hidden = (saved && Array.isArray(saved.hidden) ? saved.hidden : []).filter((id) => HOME_CARDS[id]);
   return { order, hidden };
 }
@@ -1211,9 +1224,19 @@ function blobToDataURL(blob) {
 // ----- settings -----
 const SWATCHES = ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#475569'];
 
+function closeSettings() {
+  const input = document.querySelector('[data-keep="set-name"]');
+  const name = input ? input.value.trim() : '';
+  if (name && name !== state.me.name) save(() => store.updateMe({ name })).then(() => showToast('Name saved'));
+  const back = state.prevRoute && state.prevRoute !== 'account' ? state.prevRoute : 'home';
+  location.hash = '#' + back;
+}
+
 function SettingsView() {
   return [
-    Header('Settings'),
+    h('header', { class: 'top' },
+      h('div', {}, h('h1', {}, 'Settings'), h('p', { class: 'sub' }, 'Changes save as you make them.')),
+      h('button', { class: 'btn settings-close', onclick: closeSettings, 'aria-label': 'Close settings' }, icon('x', 'icon tiny'), 'Close')),
     Card('You',
       h('form', {
           class: 'inline-form',
@@ -1257,6 +1280,7 @@ function SettingsView() {
 }
 
 // ---------- start up ----------
+const ROUTES = ['home', 'calendar', 'todo', 'trips', 'messages', 'account', 'about'];
 function routeFromHash() {
   const trip = /^#trip-([\w-]+)/.exec(location.hash);
   if (trip) {
@@ -1266,13 +1290,15 @@ function routeFromHash() {
   }
   state.openTrip = null;
   const m = /^#\/?(\w+)/.exec(location.hash);
-  return m ? m[1] : 'home';
+  return m && ROUTES.includes(m[1]) ? m[1] : 'home';
 }
 
 async function startSession() {
   try {
     const s = await store.init();
     if (s) {
+      if (!state.me && state.signingIn) goHome(); // just signed in: start on Home
+      state.signingIn = false;
       state.me = s.me;
       state.members = s.members;
       await loadData();
@@ -1307,8 +1333,22 @@ async function boot() {
   startOnHome();
   state.route = routeFromHash();
   loadCalPrefs();
-  addEventListener('hashchange', () => { state.route = routeFromHash(); state.editing = null; state.editingEvent = null; state.viewingEvent = null; state.freeOpen = false; state.editingTrip = null; state.editingItem = null; state.jumpOpen = false; state.searchOpen = false; state.homeEditing = false; state.stickBottom = true; render(); window.scrollTo(0, 0); maybeMarkRead(); updateAppBadge(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleRefresh(); });
+  addEventListener('hashchange', () => { if (state.route !== 'account') state.prevRoute = state.route; state.route = routeFromHash(); state.editing = null; state.editingEvent = null; state.viewingEvent = null; state.freeOpen = false; state.editingTrip = null; state.editingItem = null; state.jumpOpen = false; state.searchOpen = false; state.homeEditing = false; state.weatherOpen = false; state.stickBottom = true; render(); window.scrollTo(0, 0); maybeMarkRead(); updateAppBadge(); });
+  const markActive = () => { try { localStorage.setItem('homebase-last-active', String(Date.now())); } catch {} };
+  markActive();
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); markActive(); return; }
+    scheduleRefresh();
+    // Back after a long break (the app was left open in the background): start on Home again.
+    if (hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000 && state.me && state.route !== 'home' && !state.editing && !state.editingEvent) {
+      location.hash = '#home';
+    }
+  });
+  addEventListener('pagehide', markActive);
+  addEventListener('pageshow', (e) => {
+    if (e.persisted && hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000 && state.route !== 'home') location.hash = '#home';
+  });
   store.subscribe(() => {
     if (store.demo && !state.me) store.members().then((m) => { state.demoMembers = m; render(); });
     scheduleRefresh();
@@ -3184,7 +3224,11 @@ function startOnHome() {
     let pendingGoogle = false;
     try { pendingGoogle = !!localStorage.getItem('homebase-gcal-return'); } catch {}
     const signingIn = /access_token|error_description/.test(location.hash) || params.has('code') || params.has('error_description');
-    if (type === 'reload' || type === 'back_forward' || fromNotification || pendingGoogle || signingIn) return;
+    if (signingIn) state.signingIn = true;
+    // A quick reload keeps your page; reopening the app (or a browser restoring its tabs) starts on Home.
+    const lastActive = Number(localStorage.getItem('homebase-last-active') || 0);
+    const quickReload = (type === 'reload' || type === 'back_forward') && Date.now() - lastActive < 2 * 60 * 1000;
+    if (quickReload || fromNotification || pendingGoogle || signingIn) return;
     if (location.hash && location.hash !== '#home') history.replaceState(null, '', location.pathname + '#home');
   } catch {}
 }
@@ -3263,6 +3307,9 @@ const ABOUT_SECTIONS = [
   { icon: 'home', title: 'Home', intro: 'Your day at a glance as soon as you open the app.', points: [
     'To-dos due today or overdue, and how many open tasks each of you has',
     'The latest message, today’s plans for both of you, and a countdown to your next trip',
+    'This week at a glance: each day’s events and tasks due; tap a day to open it in the calendar',
+    'Current weather for your town; tap it for the next 12 hours and the 7-day forecast',
+    'Always opens on Home when you start the app or sign back in',
     'Rearrange or hide sections with Edit Home, with a live preview for phone or computer',
   ] },
   { icon: 'calendar', title: 'Calendar', intro: 'Both of your schedules in one place, plus a shared “Ours” calendar.', points: [
@@ -3472,32 +3519,39 @@ function CoverSheet() {
 }
 
 // ----- new widgets -----
-function MiniCalCard() {
+function WeekCard() {
   const t = todayISO();
-  const ym = state.miniMonth || t.slice(0, 7);
-  const [y, m] = ym.split('-').map(Number);
-  const first = new Date(y, m - 1, 1);
-  const start = isoDate(new Date(y, m - 1, 1 - first.getDay()));
-  const weeks = Math.ceil((first.getDay() + new Date(y, m, 0).getDate()) / 7);
-  const end = addDays(start, weeks * 7 - 1);
-  const evMap = eventsByDay(start, end);
-  const shift = (n) => { const d = new Date(y, m - 1 + n, 1); state.miniMonth = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; if (n) scheduleRefresh(); render(); };
-  return h('section', { class: 'card mini-cal' },
+  const ws = state.miniWeek || weekStartOf(t);
+  const we = addDays(ws, 6);
+  const evMap = eventsByDay(ws, we);
+  const tasks = tasksByDay();
+  const shift = (n) => { state.miniWeek = n ? addDays(ws, 7 * n) : null; scheduleRefresh(); render(); };
+  const openDay = (d) => { state.calView = 'week'; jumpTo(d); location.hash = '#calendar'; };
+  return h('section', { class: 'card mini-cal week-card' },
     h('div', { class: 'mini-head' },
-      h('button', { class: 'mini-nav', 'aria-label': 'Previous month', onclick: () => shift(-1) }, '‹'),
-      h('span', {}, first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
-      h('button', { class: 'mini-nav', 'aria-label': 'Next month', onclick: () => shift(1) }, '›')),
-    h('div', { class: 'mini-grid' },
-      ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x) => h('span', { class: 'mini-wd' }, x)),
-      [...Array(weeks * 7)].map((_, i) => {
-        const d = addDays(start, i);
-        const has = (evMap.get(d) || []).length;
-        return h('button', {
-            class: 'mini-day' + (d.slice(0, 7) !== ym ? ' out' : '') + (d === t ? ' today' : '') + (has ? ' has' : ''),
-            'aria-label': `${dayLabel(d)}${has ? `, ${has} event${has === 1 ? '' : 's'}` : ''}`,
-            onclick: () => { state.calView = state.calView === 'agenda' ? 'week' : state.calView; jumpTo(d); location.hash = '#calendar'; },
-          }, String(Number(d.slice(8))));
-      })));
+      h('button', { class: 'mini-nav', 'aria-label': 'Previous week', onclick: () => shift(-1) }, '‹'),
+      h('button', { class: 'mini-title', onclick: () => shift(0), title: 'This week' }, weekRangeLabel(ws)),
+      h('button', { class: 'mini-nav', 'aria-label': 'Next week', onclick: () => shift(1) }, '›')),
+    h('ol', { class: 'wk-days' },
+      [...Array(7)].map((_, i) => {
+        const d = addDays(ws, i);
+        const evs = evMap.get(d) || [];
+        const due = (tasks.get(d) || []).length;
+        const dt = new Date(d + 'T12:00:00');
+        return h('li', { class: 'wk-row' + (d === t ? ' today' : '') + (d < t ? ' past' : '') },
+          h('button', { class: 'wk-date', onclick: () => openDay(d), 'aria-label': `Open ${dayLabel(d)} in the calendar` },
+            h('span', { class: 'wk-wd' }, dt.toLocaleDateString(undefined, { weekday: 'short' })),
+            h('b', { class: 'wk-num' }, String(dt.getDate()))),
+          h('div', { class: 'wk-evs' },
+            evs.slice(0, 3).map((e) =>
+              h('button', { class: 'wk-ev', style: `--c:${eventColor(e)}`, onclick: () => openEvent(e), title: e.title },
+                h('span', { class: 'wk-time' }, e.all_day ? 'All day' : fmtClock(new Date(e.starts_at)).replace(/\s?([AP])M/i, (_, x) => x.toLowerCase())),
+                h('span', { class: 'wk-title' }, e.title))),
+            evs.length > 3 ? h('button', { class: 'wk-more', onclick: () => openDay(d) }, `+${evs.length - 3} more`) : null,
+            due ? h('span', { class: 'wk-due' }, `${due} task${due === 1 ? '' : 's'} due`) : null,
+            !evs.length && !due ? h('span', { class: 'wk-free' }, 'Free') : null));
+      })),
+    h('a', { href: '#calendar', class: 'link', onclick: () => { state.calView = 'week'; state.calWeek = ws; } }, 'Open calendar →'));
 }
 
 function ClockCard() {
@@ -3560,13 +3614,13 @@ function TasksTableCard() {
 // ----- hub layout (three columns) -----
 const HUB_CARDS = {
   ...HOME_CARDS,
-  minical: { name: 'Mini calendar', render: () => MiniCalCard() },
+  minical: { name: 'This week', render: () => WeekCard() },
   clock: { name: 'Clock', render: () => ClockCard() },
   links: { name: 'Quick links', render: () => LinksCard() },
   tasks: { name: 'Get things done (task table)', render: () => TasksTableCard() },
 };
 const HUB_COLS = [['left', 'Left'], ['mid', 'Middle'], ['right', 'Right']];
-const HUB_DEFAULT = { left: ['minical', 'clock', 'links'], mid: ['today', 'tasks', 'trip'], right: ['due', 'messages', 'open'], hidden: [] };
+const HUB_DEFAULT = { left: ['minical', 'clock', 'links'], mid: ['today', 'tasks', 'trip'], right: ['weather', 'due', 'messages', 'open'], hidden: [] };
 const HUB_KEY = 'homebase-hub-layout';
 
 function hubLayout() {
@@ -3579,7 +3633,7 @@ function hubLayout() {
       if (HUB_CARDS[id] && !seen.has(id)) { l[c].push(id); seen.add(id); }
     }
   }
-  for (const [c] of HUB_COLS) for (const id of HUB_DEFAULT[c]) if (!seen.has(id)) { l[c].push(id); seen.add(id); }
+  for (const [c] of HUB_COLS) HUB_DEFAULT[c].forEach((id, i) => { if (!seen.has(id)) { l[c].splice(Math.min(i, l[c].length), 0, id); seen.add(id); } });
   l.hidden = (saved && Array.isArray(saved.hidden) ? saved.hidden : []).filter((id) => HUB_CARDS[id]);
   return l;
 }
@@ -3699,6 +3753,196 @@ function HubTopbar() {
     state.route !== 'home' ? [h('span', { class: 'crumb-sep' }, '/'), h('a', { href: '#' + state.route, class: 'crumb' }, ROUTE_LABELS[state.route] || '')] : null,
     trip ? [h('span', { class: 'crumb-sep' }, '/'), h('span', { class: 'crumb' }, trip.name)] : null,
     h('span', { class: 'crumb-right muted' }, new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })));
+}
+
+// =====================================================================
+// WEATHER — Open-Meteo (free, no key). Location and units are per device.
+// =====================================================================
+const WX_KEY = 'homebase-weather';
+const WX_CODES = {
+  0: ['Clear', '☀️', '🌙'], 1: ['Mostly clear', '🌤️', '🌙'], 2: ['Partly cloudy', '⛅', '☁️'], 3: ['Cloudy', '☁️', '☁️'],
+  45: ['Fog', '🌫️'], 48: ['Freezing fog', '🌫️'],
+  51: ['Light drizzle', '🌦️', '🌧️'], 53: ['Drizzle', '🌦️', '🌧️'], 55: ['Heavy drizzle', '🌧️'], 56: ['Freezing drizzle', '🌧️'], 57: ['Freezing drizzle', '🌧️'],
+  61: ['Light rain', '🌦️', '🌧️'], 63: ['Rain', '🌧️'], 65: ['Heavy rain', '🌧️'], 66: ['Freezing rain', '🌧️'], 67: ['Freezing rain', '🌧️'],
+  71: ['Light snow', '🌨️'], 73: ['Snow', '🌨️'], 75: ['Heavy snow', '❄️'], 77: ['Snow grains', '🌨️'],
+  80: ['Showers', '🌦️', '🌧️'], 81: ['Showers', '🌧️'], 82: ['Heavy showers', '🌧️'], 85: ['Snow showers', '🌨️'], 86: ['Snow showers', '❄️'],
+  95: ['Thunderstorm', '⛈️'], 96: ['Thunderstorm, hail', '⛈️'], 99: ['Thunderstorm, hail', '⛈️'],
+};
+const wxInfo = (code, day = 1) => { const w = WX_CODES[code] || ['—', '🌡️']; return { text: w[0], icon: (!day && w[2]) || w[1] }; };
+
+function wxPrefs() {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(WX_KEY) || 'null'); } catch {}
+  return { unit: 'F', ...(p || {}) };
+}
+function saveWxPrefs(patch) {
+  const p = { ...wxPrefs(), ...patch };
+  try { localStorage.setItem(WX_KEY, JSON.stringify(p)); } catch {}
+  return p;
+}
+
+let wxLoading = false;
+async function loadWeather(force) {
+  const p = wxPrefs();
+  if (!p.lat || wxLoading) return;
+  const fresh = state.weather && state.weather.key === `${p.lat},${p.lon},${p.unit}` && Date.now() - state.weather.at < 20 * 60 * 1000;
+  if (fresh && !force) return;
+  wxLoading = true;
+  try {
+    const q = new URLSearchParams({
+      latitude: p.lat, longitude: p.lon, timezone: 'auto', forecast_days: '7',
+      current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation,is_day',
+      hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',
+      temperature_unit: p.unit === 'C' ? 'celsius' : 'fahrenheit', wind_speed_unit: p.unit === 'C' ? 'kmh' : 'mph',
+    });
+    const res = await fetch('https://api.open-meteo.com/v1/forecast?' + q);
+    if (!res.ok) throw new Error('Weather service error ' + res.status);
+    state.weather = { key: `${p.lat},${p.lon},${p.unit}`, at: Date.now(), data: await res.json(), error: null };
+  } catch (e) {
+    state.weather = { ...(state.weather || {}), at: Date.now(), error: 'Couldn’t load the weather. Check your connection.' };
+  }
+  wxLoading = false;
+  render();
+}
+setInterval(() => { if (state.me) loadWeather(); }, 20 * 60 * 1000);
+
+const wxTime = (s) => new Date(s).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const wxHour = (s) => new Date(s).toLocaleTimeString([], { hour: 'numeric' });
+
+function WeatherCard() {
+  const p = wxPrefs();
+  if (!p.lat) {
+    return Card('Weather',
+      h('p', { class: 'muted small' }, 'See the current weather and forecast here.'),
+      h('button', { class: 'btn primary', onclick: () => { state.weatherOpen = true; render(); } }, 'Set location'));
+  }
+  setTimeout(() => loadWeather(), 0);
+  const w = state.weather && state.weather.data;
+  if (!w || !w.current) {
+    return Card('Weather', state.weather && state.weather.error ? h('p', { class: 'muted small' }, state.weather.error) : h('p', { class: 'muted small' }, 'Loading…'));
+  }
+  const c = w.current, dd = w.daily || {};
+  const info = wxInfo(c.weather_code, c.is_day);
+  return Card('Weather',
+    h('button', { class: 'wx-now', onclick: () => { state.weatherOpen = true; render(); }, 'aria-label': `Weather in ${p.name}: ${Math.round(c.temperature_2m)} degrees, ${info.text}. Open forecast` },
+      h('span', { class: 'wx-icon', 'aria-hidden': 'true' }, info.icon),
+      h('span', { class: 'wx-main' },
+        h('b', { class: 'wx-temp' }, `${Math.round(c.temperature_2m)}°`),
+        h('span', { class: 'wx-text' }, info.text),
+        dd.temperature_2m_max ? h('span', { class: 'wx-hl muted small' }, `H ${Math.round(dd.temperature_2m_max[0])}°  L ${Math.round(dd.temperature_2m_min[0])}°`) : null),
+      h('span', { class: 'wx-place muted small' }, p.name)),
+    h('button', { class: 'link', onclick: () => { state.weatherOpen = true; render(); } }, 'Forecast →'));
+}
+
+async function wxSearch(e) {
+  e.preventDefault();
+  const name = e.target.elements.city.value.trim();
+  if (!name) return;
+  state.wxResults = 'loading'; render();
+  try {
+    const res = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name, count: '6', language: 'en', format: 'json' }));
+    const j = await res.json();
+    state.wxResults = (j.results || []).map((r) => ({ name: [r.name, r.admin1, r.country_code === 'US' ? null : r.country].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude }));
+  } catch { state.wxResults = []; showToast('Couldn’t search right now'); }
+  render();
+}
+function wxUseHere() {
+  if (!navigator.geolocation) { showToast('This browser can’t share your location'); return; }
+  state.wxLocating = true; render();
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    const lat = +pos.coords.latitude.toFixed(3), lon = +pos.coords.longitude.toFixed(3);
+    let name = 'Current location';
+    try {
+      const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+      const j = await r.json();
+      name = [j.city || j.locality, j.principalSubdivisionCode ? j.principalSubdivisionCode.replace(/^US-/, '') : j.countryName].filter(Boolean).join(', ') || name;
+    } catch {}
+    state.wxLocating = false;
+    wxSetPlace({ name, lat, lon });
+  }, () => { state.wxLocating = false; render(); showToast('Location not shared. Search for your town instead.'); }, { timeout: 15000, maximumAge: 600000 });
+}
+function wxSetPlace(place) {
+  saveWxPrefs(place);
+  state.wxResults = null; state.wxChanging = false; state.weather = null;
+  loadWeather(true);
+  render();
+}
+
+function WeatherSheet() {
+  const p = wxPrefs();
+  const close = () => { state.weatherOpen = false; state.wxChanging = false; state.wxResults = null; render(); };
+  const w = state.weather && state.weather.data;
+  const picking = !p.lat || state.wxChanging;
+  const body = [];
+  if (picking) {
+    body.push(
+      h('button', { class: 'btn', onclick: wxUseHere, disabled: state.wxLocating }, state.wxLocating ? 'Finding you…' : '📍 Use my location'),
+      h('form', { class: 'inline-form wx-search', onsubmit: wxSearch },
+        h('label', { class: 'field grow' }, h('span', {}, 'Or search for a town or city'),
+          h('input', { name: 'city', placeholder: 'e.g. Columbus', autocomplete: 'off', 'data-keep': 'wx-city' })),
+        h('button', { class: 'btn primary' }, 'Search')),
+      state.wxResults === 'loading' ? h('p', { class: 'muted small' }, 'Searching…')
+        : Array.isArray(state.wxResults)
+          ? (state.wxResults.length
+              ? h('ul', { class: 'wx-results' }, state.wxResults.map((r) => h('li', {}, h('button', { class: 'tlink', onclick: () => wxSetPlace(r) }, r.name))))
+              : h('p', { class: 'muted small' }, 'No places found. Try another spelling.'))
+          : null,
+      p.lat ? h('button', { class: 'link muted', onclick: () => { state.wxChanging = false; render(); } }, 'Cancel') : null);
+  } else if (!w || !w.current) {
+    body.push(h('p', { class: 'muted' }, state.weather && state.weather.error ? state.weather.error : 'Loading…'));
+  } else {
+    const c = w.current, d = w.daily || {}, hr = w.hourly || {};
+    const info = wxInfo(c.weather_code, c.is_day);
+    const nowIdx = Math.max(0, (hr.time || []).findIndex((x) => x >= (c.time || '').slice(0, 13)));
+    const hours = (hr.time || []).slice(nowIdx, nowIdx + 12).map((x, i) => ({
+      time: x, temp: hr.temperature_2m[nowIdx + i], code: hr.weather_code[nowIdx + i], rain: (hr.precipitation_probability || [])[nowIdx + i], day: (hr.is_day || [])[nowIdx + i],
+    }));
+    const lo = Math.min(...(d.temperature_2m_min || [0])), hi = Math.max(...(d.temperature_2m_max || [1]));
+    const span = Math.max(1, hi - lo);
+    const ws = p.unit === 'C' ? 'km/h' : 'mph';
+    body.push(
+      h('div', { class: 'wx-hero' },
+        h('span', { class: 'wx-icon big', 'aria-hidden': 'true' }, info.icon),
+        h('div', {},
+          h('b', { class: 'wx-temp big' }, `${Math.round(c.temperature_2m)}°${p.unit}`),
+          h('p', { class: 'wx-text' }, info.text),
+          d.temperature_2m_max ? h('p', { class: 'muted small' }, `High ${Math.round(d.temperature_2m_max[0])}° · Low ${Math.round(d.temperature_2m_min[0])}°`) : null)),
+      h('dl', { class: 'wx-facts' },
+        [['Feels like', `${Math.round(c.apparent_temperature)}°`], ['Humidity', `${Math.round(c.relative_humidity_2m)}%`],
+         ['Wind', `${Math.round(c.wind_speed_10m)} ${ws}`], ['Chance of rain', d.precipitation_probability_max ? `${d.precipitation_probability_max[0] ?? 0}%` : '—'],
+         ['Sunrise', d.sunrise ? wxTime(d.sunrise[0]) : '—'], ['Sunset', d.sunset ? wxTime(d.sunset[0]) : '—']]
+          .map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
+      h('h3', { class: 'theme-group' }, 'Next 12 hours'),
+      h('div', { class: 'wx-hours' }, hours.map((x, i) =>
+        h('div', { class: 'wx-hour' },
+          h('span', { class: 'muted small' }, i === 0 ? 'Now' : wxHour(x.time)),
+          h('span', { class: 'wx-hicon', 'aria-hidden': 'true' }, wxInfo(x.code, x.day).icon),
+          h('b', {}, `${Math.round(x.temp)}°`),
+          h('span', { class: 'wx-rain' }, x.rain ? `${x.rain}%` : '')))),
+      h('h3', { class: 'theme-group' }, '7 days'),
+      h('ul', { class: 'wx-days' }, (d.time || []).map((day, i) => {
+        const a = d.temperature_2m_min[i], b = d.temperature_2m_max[i];
+        return h('li', {},
+          h('span', { class: 'wx-dname' }, i === 0 ? 'Today' : new Date(day + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' })),
+          h('span', { class: 'wx-dicon', title: wxInfo(d.weather_code[i]).text }, wxInfo(d.weather_code[i]).icon),
+          h('span', { class: 'wx-rain' }, d.precipitation_probability_max && d.precipitation_probability_max[i] ? `${d.precipitation_probability_max[i]}%` : ''),
+          h('span', { class: 'wx-lo muted' }, `${Math.round(a)}°`),
+          h('span', { class: 'wx-bar' }, h('i', { style: `left:${((a - lo) / span) * 100}%;right:${100 - ((b - lo) / span) * 100}%` })),
+          h('span', { class: 'wx-hi' }, `${Math.round(b)}°`));
+      })),
+      h('p', { class: 'muted small' }, 'Weather by ', h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener noreferrer', class: 'link inline' }, 'Open-Meteo'), '.'));
+  }
+  return h('div', { class: 'sheet-backdrop', onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h('div', { class: 'sheet wx-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Weather' },
+      h('div', { class: 'sheet-head' },
+        h('h2', {}, p.lat && !picking ? p.name : 'Weather location'),
+        h('button', { type: 'button', class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, icon('x'))),
+      body,
+      p.lat && !picking ? h('div', { class: 'btn-row' },
+        h('button', { class: 'btn', onclick: () => { state.wxChanging = true; render(); } }, 'Change location'),
+        h('div', { class: 'seg-row', role: 'group', 'aria-label': 'Units' },
+          ['F', 'C'].map((u) => h('button', { class: 'seg-btn' + (p.unit === u ? ' active' : ''), 'aria-pressed': String(p.unit === u), onclick: () => { saveWxPrefs({ unit: u }); state.weather = null; loadWeather(true); render(); } }, '°' + u)))) : null));
 }
 
 // Make sure the saved look, genre and theme all agree once the app loads.
