@@ -27,6 +27,7 @@ Both of your schedules in one place, plus a shared "Ours" calendar.
 - **Agenda**, **Week** (a paper-planner layout with shared weekly notes) and **Month** views
 - Your events, your partner's, and shared "Ours" events in their own colours; show or hide each layer
 - **Connect Google Calendar** and tick the calendars to show; a shared Family calendar can show as "Ours"
+- **Add, edit and delete Google events** from Home Base (choose "Save to" when adding); changes go straight to Google
 - Add events for either of you or both, including all-day and multi-day events
 - **Free time** finds when you're both free; **search** finds any event, past or upcoming
 - Jump to any month or year in a tap; trips appear on the calendar automatically
@@ -64,7 +65,7 @@ Each device can be set up its own way.
 ### Private by design
 - Only the two Google accounts you list can sign in; anyone else is turned away
 - Row-level security in the database means each household only ever sees its own data
-- Photos and tickets are stored in a private bucket; Google Calendar access is read-only
+- Photos and tickets are stored in a private bucket; Google Calendar access only covers your calendars and their events
 - Google sign-in tokens and calendar links are readable only by the server, never by the app
 - Opens on Home, works offline for what's already loaded, and updates itself when a new version is published
 
@@ -78,7 +79,7 @@ Each device can be set up its own way.
   Edge Functions and scheduled jobs). The free plan is plenty for two people.
 - **Edge Functions** (in `supabase/functions/`):
   - `notify-message`: sends a push notification when a new message is saved
-  - `google-calendar`: Connect Google Calendar (read-only), and syncs the chosen calendars every 15 minutes
+  - `google-calendar`: Connect Google Calendar, sync the chosen calendars every 15 minutes, and add/edit/delete events
   - `sync-calendars`: the older way of linking a calendar by its secret iCal address
   - `task-reminders`: the daily "tasks due" notification, at each person's chosen time
 
@@ -140,8 +141,8 @@ are stored in a folder named after your household.
    (Verify JWT off) and run the "Task reminders" part of `schema.sql`.
 
 ### 6. Google Calendar
-1. In Google Cloud, enable the **Google Calendar API** and add the `calendar.readonly` scope to the
-   consent screen.
+1. In Google Cloud, enable the **Google Calendar API** and add the `calendar.readonly` and
+   `calendar.events` scopes to the consent screen.
 2. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to Edge Function secrets, and put the client ID in
    `config.js` (`googleClientId`).
 3. Deploy `supabase/functions/google-calendar/index.ts` as `google-calendar` with **Verify JWT** off.

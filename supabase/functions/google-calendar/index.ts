@@ -1,5 +1,6 @@
 // Supabase Edge Function: "Connect Google Calendar".
-// Actions (from the app, signed-in user): connect, list, select, disconnect, sync.
+// Actions (from the app, signed-in user): connect, list, select, set-ours, disconnect, sync,
+// create-event, update-event, delete-event (writes to Google Calendar).
 // Action "sync" from the database every 15 minutes (x-webhook-secret header).
 //
 // Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, WEBHOOK_SECRET
@@ -59,6 +60,53 @@ async function gget(account, path, params = {}) {
   return data;
 }
 
+async function gsend(account, method, path, body) {
+  const res = await fetch(CAL_API + path, {
+    method,
+    headers: { Authorization: 'Bearer ' + (await accessToken(account)), 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data.error && data.error.message ? data.error.message : 'HTTP ' + res.status;
+    if (res.status === 403 && /insufficient|scope|permission/i.test(msg)) throw new UserError('Home Base can only read this Google account. Tap Reconnect in Settings → Google Calendar to allow adding events.');
+    if (res.status === 403) throw new UserError('Google says you can’t change events in this calendar.');
+    if (res.status === 404 || res.status === 410) throw new UserError('That event no longer exists in Google Calendar.');
+    throw new UserError('Google Calendar error: ' + msg);
+  }
+  return data;
+}
+
+const writesEvents = (scope) => /calendar\.events|auth\/calendar(\s|$)/.test(scope || '');
+
+function googleEventBody(e, tz, forPatch) {
+  const b = { summary: e.title || 'Untitled', location: e.location || '', description: e.notes || '' };
+  if (e.all_day) {
+    b.start = { date: e.starts_at.slice(0, 10) };
+    b.end = { date: e.ends_at.slice(0, 10) };
+    if (forPatch) { b.start.dateTime = null; b.start.timeZone = null; b.end.dateTime = null; b.end.timeZone = null; }
+  } else {
+    b.start = { dateTime: e.starts_at, timeZone: tz || 'UTC' };
+    b.end = { dateTime: e.ends_at, timeZone: tz || 'UTC' };
+    if (forPatch) { b.start.date = null; b.end.date = null; }
+  }
+  return b;
+}
+
+// May this person write to this connected calendar? Their own, or one shared as "Ours".
+async function writableCalendar(me, gcId) {
+  const { data: gc } = await sb.from('google_calendars')
+    .select('id, household_id, member_id, account_id, google_cal_id, name, as_ours, can_write')
+    .eq('id', gcId).eq('household_id', me.household_id).maybeSingle();
+  if (!gc) throw new UserError('That Google calendar isn’t connected.');
+  if (gc.member_id !== me.id && !gc.as_ours) throw new UserError('Only the person who connected this calendar can change it.');
+  const { data: acc } = await sb.from('google_accounts').select('id, refresh_token, scope').eq('id', gc.account_id).maybeSingle();
+  if (!acc) throw new UserError('That Google account isn’t connected any more.');
+  if (!writesEvents(acc.scope)) throw new UserError('Home Base can only read this Google account. Tap Reconnect in Settings → Google Calendar to allow adding events.');
+  return { gc, acc };
+}
+
 function emailFromIdToken(idToken) {
   try {
     const part = idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -85,6 +133,7 @@ function toRow(gc, ev) {
     ends_at: ends < starts ? starts : ends,
     all_day: allDay,
     location: ev.location ? String(ev.location).slice(0, 500) : null,
+    notes: ev.description ? String(ev.description).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').slice(0, 2000) : '',
   };
 }
 
@@ -139,18 +188,23 @@ async function syncWhere(filter) {
 
 // ---------- actions ----------
 async function listCalendars(me) {
-  const { data: accounts } = await sb.from('google_accounts').select('id, email, refresh_token').eq('member_id', me.id).order('created_at');
+  const { data: accounts } = await sb.from('google_accounts').select('id, email, refresh_token, scope').eq('member_id', me.id).order('created_at');
   const { data: chosen } = await sb.from('google_calendars')
-    .select('id, member_id, account_id, google_cal_id, name, as_ours, last_synced_at, last_error, event_count')
+    .select('id, member_id, account_id, google_cal_id, name, as_ours, can_write, last_synced_at, last_error, event_count')
     .eq('household_id', me.household_id);
   const out = [];
   for (const acc of accounts || []) {
-    const entry = { id: acc.id, email: acc.email, calendars: [], error: null };
+    const entry = { id: acc.id, email: acc.email, can_write_events: writesEvents(acc.scope), calendars: [], error: null };
     try {
       const data = await gget(acc, '/users/me/calendarList', { maxResults: 250, minAccessRole: 'reader' });
       for (const c of data.items || []) {
         const mine = (chosen || []).find((x) => x.member_id === me.id && x.google_cal_id === c.id);
         const theirs = (chosen || []).find((x) => x.member_id !== me.id && x.google_cal_id === c.id);
+        const canWrite = entry.can_write_events && (c.accessRole === 'owner' || c.accessRole === 'writer');
+        if (mine && !!mine.can_write !== canWrite) {
+          await sb.from('google_calendars').update({ can_write: canWrite }).eq('id', mine.id);
+          mine.can_write = canWrite;
+        }
         entry.calendars.push({
           google_cal_id: c.id,
           name: c.summaryOverride || c.summary || c.id,
@@ -159,6 +213,7 @@ async function listCalendars(me) {
           selected: !!mine,
           selected_row: mine || null,
           shown_by_other: !!theirs,
+          can_write: canWrite,
         });
       }
       entry.calendars.sort((a, b) => (b.primary - a.primary) || a.name.localeCompare(b.name));
@@ -200,7 +255,7 @@ async function handle(req) {
         if (!String(t.scope || '').includes('calendar')) throw new UserError('Please tick the box allowing Home Base to see your calendars, then try again.');
         const email = emailFromIdToken(t.id_token || '') || 'Google account';
         const { data: acc, error } = await sb.from('google_accounts').upsert(
-          { household_id: me.household_id, member_id: me.id, email, refresh_token: t.refresh_token },
+          { household_id: me.household_id, member_id: me.id, email, refresh_token: t.refresh_token, scope: t.scope || '' },
           { onConflict: 'member_id,email' }).select('id, email').single();
         if (error) throw new Error(error.message);
         accessCache.set(acc.id, { token: t.access_token, exp: Date.now() + (t.expires_in || 3600) * 1000 });
@@ -218,7 +273,7 @@ async function handle(req) {
           const { data: gc, error } = await sb.from('google_calendars').upsert({
             household_id: me.household_id, member_id: me.id, account_id: acc.id,
             google_cal_id: body.google_cal_id, name: String(body.name || 'Calendar').slice(0, 80),
-            as_ours: !!body.as_ours, visible: true,
+            as_ours: !!body.as_ours, visible: true, can_write: !!body.can_write,
           }, { onConflict: 'member_id,google_cal_id' }).select('id, household_id, member_id, account_id, google_cal_id, name, as_ours').single();
           if (error) throw new Error(error.message);
           return json({ result: await syncCalendar(gc, acc) });
@@ -243,6 +298,32 @@ async function handle(req) {
       }
       case 'sync':
         return json({ results: await syncWhere((q) => q.eq('household_id', me.household_id)) });
+      case 'create-event': {
+        const { gc, acc } = await writableCalendar(me, body.calendar_id);
+        const created = await gsend(acc, 'POST', `/calendars/${encodeURIComponent(gc.google_cal_id)}/events`, googleEventBody(body.event || {}, body.time_zone));
+        const row = toRow(gc, created);
+        if (row) {
+          const { error } = await sb.from('events').upsert(row, { onConflict: 'google_calendar_id,google_event_id' });
+          if (error) throw new Error(error.message);
+        }
+        return json({ ok: true, google_event_id: created.id });
+      }
+      case 'update-event':
+      case 'delete-event': {
+        const { data: ev } = await sb.from('events').select('id, google_calendar_id, google_event_id').eq('id', body.event_id).eq('household_id', me.household_id).maybeSingle();
+        if (!ev || !ev.google_calendar_id) throw new UserError('That event isn’t from a connected Google calendar.');
+        const { gc, acc } = await writableCalendar(me, ev.google_calendar_id);
+        const path = `/calendars/${encodeURIComponent(gc.google_cal_id)}/events/${encodeURIComponent(ev.google_event_id)}`;
+        if (body.action === 'delete-event') {
+          try { await gsend(acc, 'DELETE', path); } catch (err) { if (!/no longer exists/.test(err.message)) throw err; }
+          await sb.from('events').delete().eq('id', ev.id);
+          return json({ ok: true });
+        }
+        const updated = await gsend(acc, 'PATCH', path, googleEventBody(body.event || {}, body.time_zone, true));
+        const row = toRow(gc, updated);
+        if (row) await sb.from('events').update(row).eq('id', ev.id);
+        return json({ ok: true });
+      }
       default:
         throw new UserError('Unknown action');
     }

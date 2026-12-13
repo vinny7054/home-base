@@ -407,3 +407,7 @@ select cron.schedule(
   );
   $cron$
 );
+
+-- ---------- Add and edit Google Calendar events from Home Base ----------
+alter table public.google_accounts add column if not exists scope text;
+alter table public.google_calendars add column if not exists can_write boolean not null default false;

@@ -338,7 +338,7 @@ async function makeSupabaseStore() {
       return path;
     },
     async events(from, to) {
-      const cols = 'id, owner_id, source, feed_id, title, starts_at, ends_at, all_day, location, notes';
+      const cols = 'id, owner_id, source, feed_id, google_calendar_id, title, starts_at, ends_at, all_day, location, notes';
       const out = [];
       for (let i = 0; i < 20000; i += 1000) {
         const rows = must(await sb.from('events').select(cols).lte('starts_at', to).gte('ends_at', from).order('starts_at').order('id').range(i, i + 999));
@@ -394,7 +394,10 @@ async function makeSupabaseStore() {
       must(await sb.from('week_notes').upsert({ week_start: week, body, updated_at: new Date().toISOString() }, { onConflict: 'household_id,week_start' }));
     },
     async googleCalendars() {
-      return must(await sb.from('google_calendars').select('id, member_id, name, as_ours, last_synced_at, last_error, event_count').not('account_id', 'is', null).order('name'));
+      const base = 'id, member_id, name, as_ours, last_synced_at, last_error, event_count';
+      const r = await sb.from('google_calendars').select(base + ', can_write').not('account_id', 'is', null).order('name');
+      if (!r.error) return r.data;
+      return must(await sb.from('google_calendars').select(base).not('account_id', 'is', null).order('name'));
     },
     async reminderSettings() {
       return must(await sb.from('members').select('task_reminders, reminder_hour, timezone').eq('id', me.id).single());
@@ -1757,10 +1760,21 @@ function openNewEvent(day, opts = {}) {
   render();
 }
 
+function writableGoogleCals() {
+  return state.googleCals.filter((c) => c.can_write && (c.member_id === state.me.id || c.as_ours));
+}
+const gcalLabel = (c) => c.name + (c.as_ours ? ' (Ours)' : c.member_id !== state.me.id ? ` (${(memberById(c.member_id) || {}).name || ''})` : '');
+
 function EventEditor() {
   const isNew = state.editingEvent === 'new';
   const ev = isNew ? null : state.events.find((x) => x.id === state.editingEvent);
   if (!isNew && !ev) { state.editingEvent = null; return null; }
+  const googleCal = ev && ev.source === 'google' ? state.googleCals.find((c) => c.id === ev.google_calendar_id) : null;
+  const targets = isNew ? writableGoogleCals() : [];
+  let lastTarget = '';
+  try { lastTarget = localStorage.getItem('homebase-event-target') || ''; } catch {}
+  if (!targets.some((c) => c.id === lastTarget)) lastTarget = '';
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const d = isNew ? state.draftEvent : {
     title: ev.title, all_day: ev.all_day,
     date: ev.all_day ? ev.starts_at.slice(0, 10) : isoDate(new Date(ev.starts_at)),
@@ -1777,7 +1791,7 @@ function EventEditor() {
   };
   return h('div', { class: 'sheet-backdrop', onclick: (e) => { if (e.target === e.currentTarget) close(); }, onkeydown: (e) => { if (e.key === 'Escape') close(); } },
     h('form', {
-        class: 'sheet' + (d.all_day ? ' is-all-day' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': isNew ? 'New event' : 'Edit event',
+        class: 'sheet' + (d.all_day ? ' is-all-day' : '') + (googleCal || (isNew && lastTarget) ? ' to-google' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': isNew ? 'New event' : 'Edit event',
         onsubmit: (e) => {
           e.preventDefault();
           const f = new FormData(e.target);
@@ -1804,10 +1818,29 @@ function EventEditor() {
             notes: String(f.get('notes') || ''),
           };
           state.editingEvent = null;
-          if (isNew) {
+          const target = isNew ? String(f.get('target') || '') : '';
+          try { if (isNew) localStorage.setItem('homebase-event-target', target); } catch {}
+          if (isNew && target) {
+            const gc = state.googleCals.find((c) => c.id === target);
+            const temp = { ...row, id: 'tmp-' + uid(), source: 'google', google_calendar_id: target, owner_id: gc && gc.as_ours ? null : (gc ? gc.member_id : state.me.id) };
+            state.events = [...state.events, temp];
+            render();
+            store.googleAction('create-event', { calendar_id: target, event: row, time_zone: tz })
+              .then(() => showToast(`Added to Google Calendar (${gc ? gc.name : 'Google'})`))
+              .catch((err) => { state.events = state.events.filter((x) => x.id !== temp.id); showToast(err.message || String(err)); })
+              .finally(scheduleRefresh);
+          } else if (isNew) {
             state.events = [...state.events, { ...row, id: 'tmp-' + uid(), source: 'app' }];
             render();
             save(() => store.createEvent(row));
+          } else if (googleCal) {
+            const before = { ...ev };
+            Object.assign(ev, row, { owner_id: ev.owner_id });
+            render();
+            store.googleAction('update-event', { event_id: ev.id, event: row, time_zone: tz })
+              .then(() => showToast('Updated in Google Calendar'))
+              .catch((err) => { Object.assign(ev, before); showToast(err.message || String(err)); })
+              .finally(scheduleRefresh);
           } else {
             Object.assign(ev, row);
             render();
@@ -1818,6 +1851,16 @@ function EventEditor() {
       h('div', { class: 'sheet-head' },
         h('h2', {}, isNew ? 'New event' : 'Edit event'),
         h('button', { type: 'button', class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, icon('x'))),
+      googleCal ? h('p', { class: 'google-note' }, `Google Calendar · ${gcalLabel(googleCal)}. Changes are saved to Google.`) : null,
+      targets.length
+        ? h('label', { class: 'field' }, h('span', {}, 'Save to'),
+            h('select', {
+                name: 'target',
+                onchange: (e) => e.target.form.classList.toggle('to-google', !!e.target.value),
+              },
+              h('option', { value: '', selected: !lastTarget }, 'Home Base'),
+              targets.map((c) => h('option', { value: c.id, selected: c.id === lastTarget }, `Google: ${gcalLabel(c)}`))))
+        : null,
       h('label', { class: 'field' }, h('span', {}, 'What'),
         h('input', { name: 'title', value: d.title, 'data-keep': 'ev-title', required: true, maxlength: 200, placeholder: 'Dinner with the Parkers' })),
       h('label', { class: 'check-row' },
@@ -1828,7 +1871,7 @@ function EventEditor() {
       h('div', { class: 'field-row only-timed' },
         h('label', { class: 'field' }, h('span', {}, 'Starts'), h('input', { type: 'time', name: 'start', value: d.start, 'data-keep': 'ev-start' })),
         h('label', { class: 'field' }, h('span', {}, 'Ends'), h('input', { type: 'time', name: 'end', value: d.end, 'data-keep': 'ev-end' }))),
-      h('fieldset', { class: 'field' },
+      h('fieldset', { class: 'field only-app' },
         h('legend', {}, 'Whose'),
         h('div', { class: 'seg-row' },
           choices.map(([v, label]) =>
@@ -1843,8 +1886,19 @@ function EventEditor() {
         !isNew
           ? h('button', {
               type: 'button', class: 'btn danger-text',
-              onclick: () => { state.editingEvent = null; state.events = state.events.filter((x) => x.id !== ev.id); render(); save(() => store.deleteEvent(ev.id)); },
-            }, icon('trash', 'icon tiny'), 'Delete')
+              onclick: () => {
+                state.editingEvent = null;
+                const removed = ev;
+                state.events = state.events.filter((x) => x.id !== ev.id);
+                render();
+                if (googleCal) {
+                  store.googleAction('delete-event', { event_id: removed.id })
+                    .then(() => showToast('Deleted from Google Calendar'))
+                    .catch((err) => { state.events = [...state.events, removed]; showToast(err.message || String(err)); })
+                    .finally(scheduleRefresh);
+                } else save(() => store.deleteEvent(removed.id));
+              },
+            }, icon('trash', 'icon tiny'), googleCal ? 'Delete from Google' : 'Delete')
           : h('span', {}),
         h('button', { class: 'btn primary' }, 'Save'))));
 }
@@ -1865,10 +1919,16 @@ function EventDetail() {
       h('p', { class: 'detail-line' }, h('i', { class: 'dot', style: `background:${eventColor(e)}` }), ownerLabel(e)),
       h('p', { class: 'detail-line' }, when),
       e.location ? h('p', { class: 'detail-line' }, e.location) : null,
-      h('p', { class: 'muted small' }, 'From Google Calendar. To change it, edit it in Google Calendar; it updates here within 15 minutes.'),
+      h('p', { class: 'muted small' }, canEditGoogle(e)
+        ? 'From Google Calendar. Tap Edit to change it; changes are saved to Google.'
+        : e.google_calendar_id && state.googleCals.some((c) => c.id === e.google_calendar_id && c.can_write)
+          ? 'From Google Calendar. Only the person who connected this calendar can change it.'
+          : 'From Google Calendar. To change it, edit it in Google Calendar; it updates here within 15 minutes.'),
       h('div', { class: 'sheet-actions' },
         h('button', { class: 'btn', onclick: () => { state.viewingEvent = null; sendChat({ body: `${e.title} — ${when}` }); location.hash = '#messages'; } }, icon('messages', 'icon tiny'), 'Send to chat'),
-        h('button', { class: 'btn primary', onclick: close }, 'Done'))));
+        canEditGoogle(e)
+          ? h('button', { class: 'btn primary', onclick: () => { state.viewingEvent = null; state.editingEvent = e.id; render(); } }, 'Edit')
+          : h('button', { class: 'btn primary', onclick: close }, 'Done'))));
 }
 
 // ----- "Are we both free?" -----
@@ -2035,7 +2095,7 @@ function TodayCard() {
 }
 
 // ---------- Connect Google Calendar ----------
-const GCAL_SCOPE = 'openid email https://www.googleapis.com/auth/calendar.readonly';
+const GCAL_SCOPE = 'openid email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events';
 const gcalRedirect = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'gcal.html';
 
 function connectGoogle() {
@@ -2100,7 +2160,7 @@ async function toggleGcal(acc, c, on) {
   state.gcalBusy = c.google_cal_id;
   render();
   try {
-    const res = await store.googleAction('select', { account_id: acc.id, google_cal_id: c.google_cal_id, name: gcalDisplayName(c), on, as_ours: false });
+    const res = await store.googleAction('select', { account_id: acc.id, google_cal_id: c.google_cal_id, name: gcalDisplayName(c), on, as_ours: false, can_write: !!c.can_write });
     const r = res && res.result;
     showToast(!on ? `Removed “${gcalDisplayName(c)}”` : r && r.error ? `Added, but: ${r.error}` : `Added “${gcalDisplayName(c)}”${r ? ` · ${r.events} events` : ''}`);
   } catch (e) {
@@ -2188,6 +2248,11 @@ function GoogleConnectCard() {
                 h('button', { class: 'btn', onclick: () => { state.confirmDisconnect = null; render(); } }, 'Keep'))
             : h('button', { class: 'link muted', onclick: () => { state.confirmDisconnect = acc.id; render(); } }, 'Disconnect')),
         acc.error ? h('p', { class: 'feed-err' }, acc.error) : null,
+        acc.can_write_events === false
+          ? h('div', { class: 'reconnect-note' },
+              h('span', {}, 'Home Base can only read this account. Reconnect to add and edit events from Home Base.'),
+              h('button', { class: 'btn primary small-btn', onclick: connectGoogle }, 'Reconnect'))
+          : null,
         h('ul', { class: 'gcal-list' }, acc.calendars.map((c) => GcalRow(acc, c))))),
     h('button', { class: 'btn' + (accounts.length ? '' : ' primary'), onclick: connectGoogle, disabled: g.loading },
       accounts.length ? 'Connect another Google account' : 'Connect Google Calendar'),
@@ -3132,6 +3197,7 @@ const ABOUT_SECTIONS = [
     'Agenda, Week (a paper-planner layout with shared weekly notes) and Month views',
     'Your events, hers, and shared “Ours” events in their own colours; tap Me / Her / Ours / To-dos to show or hide them',
     'Connect Google Calendar and tick the calendars to show; a shared Family calendar can show as “Ours”',
+    'Add, edit and delete Google Calendar events right from Home Base; they sync to your phone’s calendar too',
     'Add events for either of you or both, including all-day and multi-day',
     '“Free time” finds when you’re both free; search finds any event, past or upcoming',
     'Jump to any month or year in a tap; trips appear automatically',
@@ -3189,4 +3255,11 @@ function AboutView() {
       h('a', { href: 'https://github.com/vinny7054/home-base', target: '_blank', rel: 'noopener noreferrer', class: 'link inline' }, 'github.com/vinny7054/home-base'),
       ' · ', h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', class: 'link inline' }, 'Privacy')),
   ];
+}
+
+// Google events you can change from Home Base: from a writable calendar you connected, or one shared as Ours.
+function canEditGoogle(e) {
+  if (!e || e.source !== 'google' || !e.google_calendar_id) return false;
+  const gc = state.googleCals.find((c) => c.id === e.google_calendar_id);
+  return !!(gc && gc.can_write && (gc.member_id === state.me.id || gc.as_ours));
 }
