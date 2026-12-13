@@ -1556,3 +1556,24 @@ h1, h2 { margin: 0; line-height: 1.2; }
 :root[data-genre="minimal"] .wx-temp { font-weight: 200; font-size: 44px; }
 :root[data-genre="journal"] .wx-temp { font-family: var(--font-head); font-size: 44px; }
 :root[data-genre="whimsy"] .wx-temp, :root[data-genre="hub"] .wx-temp { font-family: var(--font-head); }
+
+/* ---------- Weather mouse scene ---------- */
+.wx-now { grid-template-columns: 1fr; grid-template-areas: "scene" "main" "place"; }
+.wx-scene { grid-area: scene; display: block; width: 100%; aspect-ratio: 2 / 1; border-radius: 12px; overflow: hidden; margin-bottom: 8px; }
+.wx-scene svg { display: block; width: 100%; height: 100%; }
+.wx-scene.big { aspect-ratio: 2.4 / 1; margin: 2px 0 12px; flex: none; }
+.wx-main { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.wx-main .wx-hl { flex-basis: 100%; }
+.wxs-mouse { animation: wxs-bob 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+.wxs-drop { animation: wxs-fall .9s linear infinite; }
+.wxs-flake { animation: wxs-snow 3s linear infinite; }
+.wxs-star { animation: wxs-twinkle 2.4s ease-in-out infinite; }
+.wxs-bolt { animation: wxs-flash 4s steps(1) infinite; }
+@keyframes wxs-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes wxs-fall { from { transform: translateY(-24px); opacity: 0; } 20% { opacity: 1; } to { transform: translateY(70px); opacity: 0; } }
+@keyframes wxs-snow { from { transform: translate(0, -20px); opacity: 0; } 15% { opacity: 1; } to { transform: translate(8px, 90px); opacity: 0; } }
+@keyframes wxs-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@keyframes wxs-flash { 0%, 88%, 94%, 100% { opacity: 0; } 90%, 96% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wxs-mouse, .wxs-drop, .wxs-flake, .wxs-star, .wxs-bolt { animation: none; } .wxs-bolt { opacity: 1; } }
+:root[data-genre="cyber"] .wx-scene, :root[data-genre="minimal"] .wx-scene { border-radius: 0; }
+:root[data-genre="whimsy"] .wx-scene { border-radius: 20px; }
