@@ -2,7 +2,7 @@
   "name": "home-base",
   "private": true,
   "scripts": {
-    "build": "rm -rf www && mkdir www && cp -r index.html app.js styles.css config.js gcal.html privacy.html offline.html manifest.webmanifest covers icons www/",
+    "build": "rm -rf www && mkdir www && cp -r index.html js styles.css config.js gcal.html privacy.html offline.html manifest.webmanifest covers icons www/",
     "sync": "npm run build && cap sync android"
   },
   "dependencies": {

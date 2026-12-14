@@ -145,10 +145,13 @@ are stored in a folder named after your household.
 2. In **Edge Functions → Secrets**, add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
    `VAPID_SUBJECT` (`mailto:you@example.com`) and `WEBHOOK_SECRET` (any long random string).
 3. Deploy `supabase/functions/notify-message/index.ts` as `notify-message` with **Verify JWT** off.
+   It imports `supabase/functions/_shared/fcm.ts` (Android notifications, shared with `task-reminders`),
+   so deploy with the Supabase CLI (`supabase functions deploy notify-message --no-verify-jwt`), which
+   bundles it automatically. Pasting `index.ts` alone into the dashboard editor won't work.
 4. Run the "Push notifications" part of `schema.sql` (it sets up the trigger).
 5. On each phone, install the app, then go to **Settings → Notifications → Turn on**.
 6. For daily task reminders, deploy `supabase/functions/task-reminders/index.ts` as `task-reminders`
-   (Verify JWT off) and run the "Task reminders" part of `schema.sql`.
+   the same way (Verify JWT off) and run the "Task reminders" part of `schema.sql`.
 
 ### 6. Google Calendar
 1. In Google Cloud, enable the **Google Calendar API** and add the `calendar.readonly` and
@@ -191,7 +194,7 @@ An optional Android app (built with [Capacitor](https://capacitorjs.com/)) lives
 | File | What it is |
 |---|---|
 | `index.html` | Page shell; applies the saved theme before the page draws |
-| `app.js` | The whole app: screens, demo data, and the Supabase connection |
+| `js/` | The app, one file per area (to-do, calendar, trips, messages…). `index.html` loads them in order as plain scripts sharing one scope; `js/main.js` starts the app |
 | `styles.css` | Layout and themes |
 | `config.js` | Your Supabase URL and key, Google client ID and push key (empty = demo mode) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Installable app, offline support, notifications |

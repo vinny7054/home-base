@@ -1,7 +1,7 @@
 // Home Base settings.
 // Leave supabaseUrl and supabaseAnonKey empty to run in demo mode
 // (data is kept only in this browser). Fill them in to go live.
-export const CONFIG = {
+const CONFIG = {
   appName: 'Home Base',
   siteUrl: 'https://vinny7054.github.io/home-base/',
   supabaseUrl: 'https://svbktrpelxwczaoudimr.supabase.co',      // e.g. 'https://abcdefgh.supabase.co'
