@@ -46,9 +46,20 @@ jobs:
             echo "::warning::No signing key secrets; this test build uses a throwaway key and won't install over the app."
             exit 0
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/homebase.jks"
+          # Ignore spaces and line breaks picked up when copying the values.
+          PW=$(printf '%s' "$ANDROID_KEYSTORE_PASSWORD" | tr -d '[:space:]')
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/homebase.jks" 2>/dev/null \
+             || [ "$(sha256sum "$RUNNER_TEMP/homebase.jks" | cut -c1-64)" != "ca4a84900a5885690174c4dbddf8244b98932ce11fe938ef8e8ef26a4dd7fc0b" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 doesn't match the key file. Paste the whole long line from 'Home Base signing key.txt' again."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$RUNNER_TEMP/homebase.jks" -storepass "$PW" -alias homebase >/dev/null 2>&1; then
+            echo "::error::ANDROID_KEYSTORE_PASSWORD doesn't match the key. Paste the 28-character password from 'Home Base signing key.txt' again."
+            exit 1
+          fi
+          echo "::add-mask::$PW"
           echo "HB_KEYSTORE=$RUNNER_TEMP/homebase.jks" >> "$GITHUB_ENV"
-          echo "HB_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "HB_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
       - run: ./gradlew assembleDebug
         working-directory: android
       - uses: actions/upload-artifact@v4
