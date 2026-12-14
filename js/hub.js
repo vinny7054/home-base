@@ -63,6 +63,31 @@ function HubCover() {
     themed ? h('div', { class: 'hub-cover-theme', 'aria-hidden': 'true' }) : null);
 }
 
+// One line per person under the greeting: today's events and tasks due (today or overdue).
+// Shared things ("Ours" events, tasks for either of you) get their own "Both" line.
+function DaySummary() {
+  const t = todayISO();
+  const o = other();
+  const rows = [
+    { key: state.me.id, label: 'You', color: state.me.color },
+    ...(o ? [{ key: o.id, label: o.name, color: o.color }] : []),
+    { key: null, label: 'Both', color: OURS_COLOR },
+  ].map((r) => ({ ...r, events: 0, tasks: 0 }));
+  const row = (id) => rows.find((r) => r.key === (id ?? null)) || rows[rows.length - 1];
+  for (const e of eventsByDay(t, t).get(t) || []) row(e.owner_id).events++;
+  for (const x of state.tasks) if (!x.done && x.due && x.due <= t) row(x.assignee).tasks++;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const shown = rows.filter((r) => r.key !== null || r.events || r.tasks);
+  if (rows.every((r) => !r.events && !r.tasks)) return h('p', { class: 'day-summary is-empty' }, 'Nothing on today for either of you.');
+  return h('ul', { class: 'day-summary', 'aria-label': 'Today for each of you' },
+    shown.map((r) => h('li', {},
+      h('i', { class: 'dot', style: `background:${safeColor(r.color)}`, 'aria-hidden': 'true' }),
+      h('b', {}, r.label),
+      h('span', {}, r.events || r.tasks
+        ? [r.events ? plural(r.events, 'event') : null, r.tasks ? plural(r.tasks, 'task') : null].filter(Boolean).join(' · ')
+        : 'nothing today'))));
+}
+
 function HubHomeContent(layout, { editable = false } = {}) {
   const hr = new Date().getHours();
   const greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
@@ -74,7 +99,8 @@ function HubHomeContent(layout, { editable = false } = {}) {
       h('h1', { class: 'hub-title' }, `${greet}, ${state.me.name}`),
       h('div', { class: 'hub-sub' },
         h('span', {}, new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })),
-        editable ? h('button', { class: 'btn small-btn hub-edit-btn', onclick: () => { state.homeEditing = true; render(); window.scrollTo(0, 0); } }, 'Edit Home') : null)),
+        editable ? h('button', { class: 'btn small-btn hub-edit-btn', onclick: () => { state.homeEditing = true; render(); window.scrollTo(0, 0); } }, 'Edit Home') : null,
+        DaySummary())),
     h('div', { class: 'hub-grid' }, col('left'), col('mid'), col('right')),
   ];
 }

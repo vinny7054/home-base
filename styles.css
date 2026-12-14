@@ -914,6 +914,12 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 .hub-title { font-family: var(--font-head); font-size: 32px; font-weight: 700; margin: 22px 0 4px; letter-spacing: -.01em; line-height: 1.15; text-wrap: balance; }
 .hub-sub { margin: 0 0 18px; color: var(--muted); font-size: 15px; padding-bottom: 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .hub-edit-btn { min-height: 36px; font-size: 13.5px; }
+.day-summary { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 4px 0 0; padding: 0; list-style: none; color: var(--text); font-size: 15px; }
+.day-summary li { display: flex; align-items: center; gap: 7px; }
+.day-summary b { font-weight: 600; }
+.day-summary b::after { content: ' ·'; font-weight: 400; color: var(--muted); }
+.day-summary.is-empty { color: var(--muted); }
+@media (max-width: 600px) { .day-summary { flex-direction: column; } } /* phones: one person per line */
 @media (min-width: 820px) {
   .hub-cover { height: 250px; }
   .hub-title-block { padding: 0 56px; }
