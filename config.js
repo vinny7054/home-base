@@ -3,6 +3,7 @@
 // (data is kept only in this browser). Fill them in to go live.
 export const CONFIG = {
   appName: 'Home Base',
+  siteUrl: 'https://vinny7054.github.io/home-base/',
   supabaseUrl: 'https://svbktrpelxwczaoudimr.supabase.co',      // e.g. 'https://abcdefgh.supabase.co'
   // Google Cloud OAuth Client ID, for "Connect Google Calendar" (public; the secret stays in Supabase).
   googleClientId: '891697146502-i63epk2s0mj5lje2o75ub0p7v1mqbhc3.apps.googleusercontent.com',

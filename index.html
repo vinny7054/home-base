@@ -17,6 +17,7 @@
     // Apply the saved style and theme before the page draws, so it doesn't flash.
     (function () {
       try {
+        if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) document.documentElement.classList.add('native');
         var ls = function (k) { return localStorage.getItem(k); };
         var st = ls('homebase-style') === 'classic' ? 'classic' : 'hub';
         document.documentElement.setAttribute('data-style', st);

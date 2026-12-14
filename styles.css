@@ -168,6 +168,8 @@ h1, h2 { margin: 0; line-height: 1.2; }
 /* ---------- shell: bottom tabs on phones, sidebar on desktop ---------- */
 .shell { min-height: 100vh; }
 .main { padding: 0 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)); }
+html.native body { padding-top: env(safe-area-inset-top); }
+html.native body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 60; }
 .page { max-width: 760px; margin: 0 auto; }
 
 .nav {

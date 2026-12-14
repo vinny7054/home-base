@@ -4,6 +4,8 @@ import { CONFIG } from './config.js';
 
 const APP = CONFIG.appName || 'Home Base';
 const DEMO = !CONFIG.supabaseUrl || !CONFIG.supabaseAnonKey;
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const APP_SCHEME = 'com.vinny7054.homebase';
 
 // ---------- small helpers ----------
 const uid = () =>
@@ -271,7 +273,7 @@ function makeDemoStore() {
 // ---------- data layer: Supabase (live, shared between both phones) ----------
 async function makeSupabaseStore() {
   const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
-  const sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey);
+  const sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, NATIVE ? { auth: { flowType: 'pkce' } } : undefined);
   const listeners = new Set();
   const emit = () => listeners.forEach((f) => f());
   const must = ({ data, error }) => { if (error) throw error; return data; };
@@ -305,7 +307,12 @@ async function makeSupabaseStore() {
       return { me, members };
     },
     async signIn() {
-      await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+      if (!NATIVE) {
+        await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+        return;
+      }
+      const data = must(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: APP_SCHEME + '://auth', skipBrowserRedirect: true } }));
+      await window.Capacitor.Plugins.Browser.open({ url: data.url });
     },
     async signOut() { await sb.auth.signOut(); },
     async members() { return must(await sb.from('members').select('id, name, color, user_id, household_id').order('created_at')); },
@@ -1353,6 +1360,7 @@ async function boot() {
     if (store.demo && !state.me) store.members().then((m) => { state.demoMembers = m; render(); });
     scheduleRefresh();
   });
+  await listenForAppLinks();
   await startSession();
   registerServiceWorker();
   listenToServiceWorker();
@@ -1360,7 +1368,34 @@ async function boot() {
   finishGoogleConnect();
 }
 
+async function listenForAppLinks() {
+  if (!NATIVE) return;
+  const { App } = window.Capacitor.Plugins;
+  const handle = (url) => {
+    if (!url) return;
+    try {
+      if (localStorage.getItem('homebase-last-link') === url) return;
+      localStorage.setItem('homebase-last-link', url);
+    } catch {}
+    const u = new URL(url);
+    if (u.hostname === 'auth') {
+      location.replace('./' + u.search + '#home');
+    } else if (u.hostname === 'gcal') {
+      const p = u.searchParams;
+      try {
+        localStorage.setItem('homebase-gcal-return', JSON.stringify({
+          code: p.get('code'), state: p.get('state'), error: p.get('error'), scope: p.get('scope'), at: Date.now(),
+        }));
+      } catch {}
+      if (state.me) finishGoogleConnect();
+    }
+  };
+  App.addListener('appUrlOpen', (e) => handle(e.url));
+  try { handle((await App.getLaunchUrl())?.url); } catch {}
+}
+
 function registerServiceWorker() {
+  if (NATIVE) return;
   try {
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       const hadController = !!navigator.serviceWorker.controller;
@@ -1378,7 +1413,7 @@ boot();
 
 // ---------- push notifications ----------
 const pushSupported = () =>
-  !DEMO && !!CONFIG.vapidPublicKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  !DEMO && !NATIVE && !!CONFIG.vapidPublicKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
 function b64urlToBytes(b64) {
   const pad = '='.repeat((4 - (b64.length % 4)) % 4);
@@ -1495,6 +1530,10 @@ async function disablePush() {
 
 function NotificationsCard() {
   if (DEMO) return Card('Notifications', h('p', { class: 'muted' }, 'Message notifications work in the live app, not in demo mode.'));
+  if (NATIVE) {
+    return Card('Notifications',
+      h('p', { class: 'muted' }, 'The Android app can’t show notifications yet. To keep getting them, leave notifications on in the Home Base web app installed from Chrome.'));
+  }
   if (!pushSupported()) {
     return Card('Notifications',
       h('p', { class: 'muted' }, 'This browser can’t show notifications. On Android, open the app in Chrome and install it (⋮ → Install app), then try again from the installed app.'));
@@ -2157,11 +2196,11 @@ function TodayCard() {
 
 // ---------- Connect Google Calendar ----------
 const GCAL_SCOPE = 'openid email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events';
-const gcalRedirect = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'gcal.html';
+const gcalRedirect = () => (NATIVE ? CONFIG.siteUrl : location.origin + location.pathname.replace(/[^/]*$/, '')) + 'gcal.html';
 
 function connectGoogle() {
   if (!CONFIG.googleClientId) { showToast('Google Calendar isn’t set up yet (the Client ID is missing from config.js).'); return; }
-  const st = uid();
+  const st = (NATIVE ? 'app-' : '') + uid();
   try { localStorage.setItem('homebase-gcal-state', st); } catch {}
   const p = new URLSearchParams({
     client_id: CONFIG.googleClientId,
@@ -2173,7 +2212,9 @@ function connectGoogle() {
     include_granted_scopes: 'true',
     state: st,
   });
-  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p.toString();
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + p.toString();
+  if (NATIVE) window.Capacitor.Plugins.Browser.open({ url });
+  else location.href = url;
 }
 
 // After Google sends the person back (via gcal.html), finish connecting.
@@ -2758,6 +2799,11 @@ async function copyText(text) {
 }
 
 async function openAttachment(path) {
+  if (NATIVE) {
+    try { await window.Capacitor.Plugins.Browser.open({ url: await store.fileUrl(path) }); }
+    catch (e) { showToast('Couldn’t open the file: ' + (e.message || e)); }
+    return;
+  }
   const w = window.open('', '_blank');
   try {
     const url = await store.fileUrl(path);

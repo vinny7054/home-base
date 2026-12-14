@@ -163,6 +163,11 @@ are stored in a folder named after your household.
 ### 7. Install on your phones
 - **Android:** open the site in Chrome → ⋮ → **Install app**.
 - **iPhone:** open it in Safari → Share → **Add to Home Screen**.
+- **Android app (APK):** every push builds one in GitHub → **Actions → Android app**. Open the latest run,
+  download `home-base-apk-N`, unzip it and open `app-debug.apk` on the phone (allow installs from your browser or
+  Files app when asked). Installing a newer one updates the app in place. Sign-in needs
+  `com.vinny7054.homebase://auth` in Supabase **Authentication → URL Configuration → Redirect URLs**.
+  The app can't show notifications yet, so keep the web app's notifications on.
 
 ---
 
@@ -188,3 +193,5 @@ are stored in a folder named after your household.
 | `supabase/schema.sql` | Tables, security rules, storage, triggers and scheduled jobs |
 | `supabase/functions/` | Edge Functions: notifications and calendar sync |
 | `docs/screenshots/` | Images used in this README |
+| `package.json`, `capacitor.config.json`, `android/` | Android app (Capacitor); `npm run sync` copies the web files into it |
+| `.github/workflows/android.yml` | Builds the Android app file on every push |

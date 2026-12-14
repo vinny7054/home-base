@@ -6,11 +6,19 @@
   <title>Connecting Google Calendar…</title>
 </head>
 <body style="font-family: system-ui, sans-serif; padding: 24px; color: #555;">
-  Connecting Google Calendar…
+  <p>Connecting Google Calendar…</p>
+  <p id="app" hidden><a id="open" style="display: inline-block; padding: 12px 18px; border-radius: 10px; background: #6d28d9; color: #fff; text-decoration: none;">Open Home Base</a></p>
   <script>
     // Google sends you back here after you allow access. Hand the result to the app.
     (function () {
       var p = new URLSearchParams(location.search);
+      if ((p.get('state') || '').indexOf('app-') === 0) {
+        var link = 'com.vinny7054.homebase://gcal' + location.search;
+        document.getElementById('open').href = link;
+        document.getElementById('app').hidden = false;
+        location.replace(link);
+        return;
+      }
       try {
         localStorage.setItem('homebase-gcal-return', JSON.stringify({
           code: p.get('code'), state: p.get('state'), error: p.get('error'), scope: p.get('scope'), at: Date.now()
