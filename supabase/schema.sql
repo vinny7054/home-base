@@ -503,3 +503,15 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.retirement_combined() from public, anon;
 grant execute on function public.retirement_combined() to authenticated;
+
+-- =====================================================================
+-- Security: internal functions are not part of the public API
+-- Postgres lets everyone call a new function unless that is taken away,
+-- and Supabase also grants it to anon and authenticated by default.
+-- Safe to run again.
+-- =====================================================================
+-- Used inside security rules, so signed-in users still need them.
+revoke all on function public.my_household(), public.my_member_id() from public, anon;
+grant execute on function public.my_household(), public.my_member_id() to authenticated;
+-- Trigger functions: only the database runs these, never the app.
+revoke all on function public.handle_new_user(), public.notify_new_message() from public, anon, authenticated;

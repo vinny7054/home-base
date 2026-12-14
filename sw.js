@@ -1,8 +1,9 @@
 // Service worker: lets the app open offline and install on phones.
 // Network first (so updates show right away), cache as fallback.
-const CACHE = 'homebase-v37';
+const CACHE = 'homebase-v38';
 const ASSETS = [
-  './', './index.html', './styles.css', './app.js', './config.js',
+  './', './index.html', './styles.css', './config.js',
+  './js/helpers.js', './js/store-demo.js', './js/store-supabase.js', './js/state.js', './js/shell.js', './js/todo.js', './js/messages.js', './js/settings.js', './js/startup.js', './js/push.js', './js/calendar.js', './js/google-calendar.js', './js/week.js', './js/repeat.js', './js/themes.js', './js/trips.js', './js/calendar-search.js', './js/about.js', './js/widgets.js', './js/hub.js', './js/weather.js', './js/retirement.js', './js/main.js',
   './manifest.webmanifest', './gcal.html', './covers/sage.svg', './icons/icon-192.png', './icons/icon-512.png',
 ];
 
