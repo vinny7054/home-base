@@ -23,7 +23,7 @@
   --sidebar: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
   color-scheme: light;
 }
-:root { --nav-h: 64px; }
+:root { --nav-h: 64px; --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }
 
 /* Dark, and "System" when the phone is in dark mode */
 [data-theme="dark"] {
@@ -167,16 +167,16 @@ h1, h2 { margin: 0; line-height: 1.2; }
 
 /* ---------- shell: bottom tabs on phones, sidebar on desktop ---------- */
 .shell { min-height: 100vh; }
-.main { padding: 0 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)); }
-html.native body { padding-top: env(safe-area-inset-top); }
-html.native body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 60; }
+.main { padding: 0 16px calc(var(--nav-h) + 32px + var(--sab)); }
+html.native body { padding-top: var(--sat); }
+html.native body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--sat); background: var(--bg); z-index: 60; }
 .page { max-width: 760px; margin: 0 auto; }
 
 .nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   display: flex; justify-content: space-around;
-  height: calc(var(--nav-h) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
+  height: calc(var(--nav-h) + var(--sab));
+  padding-bottom: var(--sab);
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
@@ -313,7 +313,7 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 .sheet-backdrop { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / .4); display: flex; align-items: flex-end; justify-content: center; }
 .sheet {
   width: 100%; max-width: 520px; max-height: 92vh; overflow: auto; background: var(--surface);
-  border-radius: 20px 20px 0 0; padding: 16px 18px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0; padding: 16px 18px calc(18px + var(--sab));
   display: flex; flex-direction: column; gap: 14px;
 }
 @media (min-width: 820px) { .sheet-backdrop { align-items: center; } .sheet { border-radius: 20px; } }
@@ -342,12 +342,12 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 
 /* ---------- overlays ---------- */
 .demo-badge {
-  position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 20;
+  position: fixed; top: calc(8px + var(--sat)); left: 50%; transform: translateX(-50%); z-index: 20;
   font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 10px; background: var(--accent-soft); color: var(--accent);
   pointer-events: none;
 }
 .toast {
-  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom)); z-index: 40;
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + 16px + var(--sab)); z-index: 40;
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; max-width: 90vw;
 }
 @media (min-width: 820px) { .toast { bottom: 24px; } }
@@ -360,11 +360,11 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 }
 @media (min-width: 820px) { .badge { position: static; margin-left: auto; } }
 
-.route-messages .main { padding-bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom)); }
+.route-messages .main { padding-bottom: calc(var(--nav-h) + 12px + var(--sab)); }
 .route-messages .top { padding-bottom: 12px; }
 .chat {
   display: flex; flex-direction: column;
-  height: calc(100dvh - var(--nav-h) - env(safe-area-inset-bottom) - 124px); min-height: 320px;
+  height: calc(var(--vvh, 100dvh) - var(--sat) - var(--nav-h) - var(--sab) - 124px); min-height: 280px;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
 }
 @media (min-width: 820px) { .route-messages .main { padding-bottom: 24px; } .chat { height: calc(100dvh - 136px); } }
@@ -1592,3 +1592,11 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 .wxs-wag { animation: wxs-wag 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 0% 100%; }
 @keyframes wxs-wag { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-14deg); } }
 @media (prefers-reduced-motion: reduce) { .wxs-wag { animation: none; } }
+
+/* ---------- Android app ---------- */
+/* Keyboard open: hide the bottom tabs so the message box sits right above the keyboard. */
+html.native.kb-open .nav { display: none; }
+html.native.kb-open .chat { height: calc(var(--vvh, 100dvh) - var(--sat) - 112px); min-height: 0; }
+html.native.kb-open .route-messages .main { padding-bottom: 8px; }
+html.native.kb-open .sheet { max-height: calc(var(--vvh, 100dvh) - var(--sat) - 8px); padding-bottom: 18px; }
+html.native.kb-open .main { padding-bottom: 24px; }

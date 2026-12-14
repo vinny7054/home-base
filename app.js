@@ -1272,7 +1272,7 @@ function SettingsView() {
     GoogleConnectCard(),
     state.feeds.some((f) => f.member_id === state.me.id) ? GoogleCalendarsCard() : null,
     NotificationsCard(),
-    Card('Install on your phone',
+    NATIVE ? null : Card('Install on your phone',
       h('p', {}, h('b', {}, 'iPhone: '), 'open this page in Safari, tap Share, then “Add to Home Screen”.'),
       h('p', {}, h('b', {}, 'Android: '), 'open it in Chrome, tap the ⋮ menu, then “Install app”.')),
     Card('About',
@@ -1391,7 +1391,35 @@ async function listenForAppLinks() {
     }
   };
   App.addListener('appUrlOpen', (e) => handle(e.url));
+  App.addListener('backButton', () => {
+    // Android Back: close whatever is open first, then step back to Home, then leave the app.
+    const close = document.querySelector('.sheet-backdrop .sheet-head .icon-btn, .sheet-backdrop [aria-label="Close"]');
+    if (close) { close.click(); return; }
+    if (state.homeEditing) { state.homeEditing = false; render(); return; }
+    if (state.openTrip) { location.hash = '#trips'; return; }
+    if (state.route !== 'home') { location.hash = '#home'; return; }
+    App.minimizeApp();
+  });
+  watchKeyboard();
   try { handle((await App.getLaunchUrl())?.url); } catch {}
+}
+
+function watchKeyboard() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  let full = Math.max(innerHeight, vv.height);
+  const update = () => {
+    full = Math.max(full, innerHeight, vv.height);
+    document.documentElement.style.setProperty('--vvh', vv.height + 'px');
+    document.documentElement.classList.toggle('kb-open', vv.height < full * 0.78);
+    if (document.documentElement.classList.contains('kb-open')) {
+      const el = document.activeElement;
+      if (el && el.scrollIntoView && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) setTimeout(() => el.scrollIntoView({ block: 'nearest' }), 50);
+    }
+  };
+  vv.addEventListener('resize', update);
+  addEventListener('orientationchange', () => { full = 0; setTimeout(update, 300); });
+  update();
 }
 
 function registerServiceWorker() {
@@ -1533,6 +1561,10 @@ function NotificationsCard() {
   if (NATIVE) {
     return Card('Notifications',
       h('p', { class: 'muted' }, 'The Android app can’t show notifications yet. To keep getting them, leave notifications on in the Home Base web app installed from Chrome.'));
+  }
+  if (NATIVE) {
+    return Card('Notifications',
+      h('p', { class: 'muted' }, 'Notifications aren’t set up in the Android app yet. For now, message and task notifications work in the web version of Home Base installed from Chrome.'));
   }
   if (!pushSupported()) {
     return Card('Notifications',

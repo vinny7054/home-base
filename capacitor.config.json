@@ -1,5 +1,10 @@
 {
   "appId": "com.vinny7054.homebase",
   "appName": "Home Base",
-  "webDir": "www"
+  "webDir": "www",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css"
+    }
+  }
 }
