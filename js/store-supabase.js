@@ -123,21 +123,6 @@ async function makeSupabaseStore() {
       const row = must(await sb.from('week_notes').select('body').eq('week_start', week).maybeSingle());
       return { week, body: row ? row.body : '' };
     },
-    async retirePlan() {
-      const row = must(await sb.from('retirement_plans').select('inputs').eq('member_id', me.id).maybeSingle());
-      return row ? row.inputs : null;
-    },
-    async saveRetirePlan(inputs, projection) {
-      must(await sb.from('retirement_plans').upsert({ member_id: me.id, inputs, projection, updated_at: new Date().toISOString() }, { onConflict: 'member_id' }));
-    },
-    async retireHousehold() {
-      const row = must(await sb.from('retirement_household').select('settings').maybeSingle());
-      return row ? row.settings : null;
-    },
-    async saveRetireHousehold(settings) {
-      must(await sb.from('retirement_household').upsert({ settings, updated_at: new Date().toISOString() }, { onConflict: 'household_id' }));
-    },
-    async retireCombined() { return must(await sb.rpc('retirement_combined')); },
     async saveWeekNote(week, body) {
       must(await sb.from('week_notes').upsert({ week_start: week, body, updated_at: new Date().toISOString() }, { onConflict: 'household_id,week_start' }));
     },

@@ -1,7 +1,7 @@
 'use strict';
 
 // ---------- start up ----------
-const ROUTES = ['home', 'calendar', 'todo', 'trips', 'messages', 'retire', 'account', 'about'];
+const ROUTES = ['home', 'calendar', 'todo', 'trips', 'messages', 'account', 'about'];
 function routeFromHash() {
   const trip = /^#trip-([\w-]+)/.exec(location.hash);
   if (trip) {

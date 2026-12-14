@@ -186,11 +186,6 @@ function makeDemoStore() {
     async saveReminderSettings(patch) { db.reminders = { ...(db.reminders || {}), ...patch }; save(); },
     async testTaskReminder() { throw new Error('Reminders are sent in the live app, not in demo mode.'); },
     async photoUrls(paths) { return Object.fromEntries(paths.map((x) => [x, x])); },
-    async retirePlan() { return ((db.retire || {})[db.meId] || {}).inputs || null; },
-    async saveRetirePlan(inputs, projection) { db.retire = { ...(db.retire || {}), [db.meId]: { inputs, projection } }; save(); },
-    async retireHousehold() { return db.retireHH || null; },
-    async saveRetireHousehold(settings) { db.retireHH = settings; save(); },
-    async retireCombined() { return rtCombine(Object.values(db.retire || {}).map((r) => r.projection)); },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
     async reset() { db = withTrips(withCal(withChat(seed()))); save(); },
   };

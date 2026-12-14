@@ -134,7 +134,7 @@ function HubPreview(layout) {
 }
 
 // Top bar on computers: breadcrumb like Notion.
-const ROUTE_LABELS = { home: 'Home', calendar: 'Calendar', todo: 'To-do', trips: 'Trips', messages: 'Messages', retire: 'Retirement', account: 'Settings', about: 'About' };
+const ROUTE_LABELS = { home: 'Home', calendar: 'Calendar', todo: 'To-do', trips: 'Trips', messages: 'Messages', account: 'Settings', about: 'About' };
 function HubTopbar() {
   const trip = state.openTrip ? state.trips.find((x) => x.id === state.openTrip) : null;
   return h('div', { class: 'hub-topbar' },

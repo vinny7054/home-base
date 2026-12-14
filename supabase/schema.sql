@@ -454,6 +454,7 @@ grant execute on function public.register_device_token(text, text) to authentica
 grant execute on function public.unregister_device_token(text) to authenticated;
 
 -- ---------- Retirement planner ----------
+-- No longer used by Home Base (moving to its own app). Kept so the saved plans stay in place.
 create table if not exists public.retirement_plans (
   member_id    uuid primary key default public.my_member_id() references public.members(id) on delete cascade,
   household_id uuid not null default public.my_household() references public.households(id) on delete cascade,
