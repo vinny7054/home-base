@@ -1,6 +1,6 @@
 # Home Base
 
-**A private app for two people who share a home:** a shared calendar, to-do lists, trip
+**A private app for two people who share a home:** a shared calendar, task lists, trip
 planning and messages, all in one place. It runs in any browser and installs on Android,
 iPhone and computers like a regular app.
 
@@ -18,7 +18,7 @@ Only the two accounts you list can sign in, and everything stays private to your
 
 ### Home
 Your day at a glance as soon as you open the app.
-- To-dos due today or overdue, and how many open tasks each of you has
+- Tasks due today or overdue, and how many open tasks each of you has
 - The latest message, today's plans for both of you, and a countdown to your next trip
 - This week at a glance: each day's events and tasks due
 - Current weather, with a buddy dressed for the conditions (mouse, monkey, piglet or puppy), and a 12-hour and 7-day forecast (from [Open-Meteo](https://open-meteo.com/), no account needed)
@@ -34,7 +34,7 @@ Both of your schedules in one place, plus a shared "Ours" calendar.
 - **Free time** finds when you're both free; **search** finds any event, past or upcoming
 - Jump to any month or year in a tap; trips appear on the calendar automatically
 
-### To-do
+### Tasks
 Shared lists that stay in sync on both phones.
 - As many lists as you like (Groceries, House, Errands…)
 - Due dates, notes, and who it's for: you, your partner, or either
@@ -194,7 +194,7 @@ An optional Android app (built with [Capacitor](https://capacitorjs.com/)) lives
 | File | What it is |
 |---|---|
 | `index.html` | Page shell; applies the saved theme before the page draws |
-| `js/` | The app, one file per area (to-do, calendar, trips, messages…). `index.html` loads them in order as plain scripts sharing one scope; `js/main.js` starts the app |
+| `js/` | The app, one file per area (tasks, calendar, trips, messages…). `index.html` loads them in order as plain scripts sharing one scope; `js/main.js` starts the app |
 | `styles.css` | Layout and themes |
 | `config.js` | Your Supabase URL and key, Google client ID and push key (empty = demo mode) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Installable app, offline support, notifications |

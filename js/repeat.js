@@ -1,6 +1,6 @@
 'use strict';
 
-// ---------- repeating to-dos ----------
+// ---------- repeating tasks ----------
 // Rules use iCal RRULE pieces: FREQ, INTERVAL, BYDAY (MO,TH or 2TU / -1FR), BYMONTHDAY (15 or -1).
 const REPEATS = [
   ['', 'Doesn’t repeat'],

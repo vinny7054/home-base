@@ -30,7 +30,7 @@ function WeekCard() {
                 h('span', { class: 'wk-time' }, e.all_day ? 'All day' : fmtClock(new Date(e.starts_at)).replace(/\s?([AP])M/i, (_, x) => x.toLowerCase())),
                 h('span', { class: 'wk-title' }, e.title))),
             evs.length > 3 ? h('button', { class: 'wk-more', onclick: () => openDay(d) }, `+${evs.length - 3} more`) : null,
-            due ? h('span', { class: 'wk-due' }, `${due} to-do${due === 1 ? '' : 's'} due`) : null,
+            due ? h('span', { class: 'wk-due' + (d < t ? ' late' : '') }, d < t ? `${due} overdue` : `${due} task${due === 1 ? '' : 's'} due`) : null,
             !evs.length && !due ? h('span', { class: 'wk-free' }, 'Free') : null));
       })),
     h('a', { href: '#calendar', class: 'link', onclick: () => { state.calView = 'week'; state.calWeek = ws; } }, 'Open calendar →'));
@@ -71,25 +71,24 @@ function TasksTableCard() {
   const t = todayISO();
   const open = state.tasks.filter((x) => !x.done && x.due && x.due <= t).sort(byDue).slice(0, 8);
   const total = state.tasks.filter((x) => !x.done).length;
-  return Card('To-dos due',
+  return Card('Tasks due',
     h('div', { class: 'ntable-wrap' },
       h('table', { class: 'ntable' },
         h('thead', {}, h('tr', {},
-          h('th', {}, 'To-do'), h('th', { class: 'c-done' }, 'Done'), h('th', {}, 'Due'), h('th', {}, 'Who'), h('th', { class: 'c-list' }, 'List'))),
+          h('th', {}, 'Task'), h('th', { class: 'c-done' }, 'Done'), h('th', { class: 'c-due' }, 'Due'), h('th', {}, 'Who'))),
         h('tbody', {},
           open.map((x) => {
             const who = state.members.find((m) => m.id === x.assignee);
-            const list = state.lists.find((l) => l.id === x.list_id);
             const late = x.due && x.due < t;
             return h('tr', {},
-              h('td', {}, h('button', { class: 'tlink', onclick: () => { state.editing = x.id; render(); } }, x.title)),
+              h('td', {}, h('button', { class: 'tlink', onclick: () => { state.editing = x.id; render(); } }, x.title),
+                x.due ? h('span', { class: 'm-due' + (late ? ' late' : '') }, fmtDue(x.due)) : null),
               h('td', { class: 'c-done' }, h('button', { class: 'nbox', 'aria-label': `Mark “${x.title}” done`, onclick: () => toggleTask(x) })),
-              h('td', { class: late ? 'late' : '' }, x.due ? fmtDue(x.due) : ''),
-              h('td', {}, who ? h('span', { class: 'ntag', style: `--c:${safeColor(who.color)}` }, memberName(who)) : h('span', { class: 'ntag' }, 'Either')),
-              h('td', { class: 'c-list' }, list ? h('span', { class: 'ntag plain' }, list.name) : ''));
+              h('td', { class: 'c-due' + (late ? ' late' : '') }, x.due ? fmtDue(x.due) : ''),
+              h('td', {}, who ? h('span', { class: 'ntag', style: `--c:${safeColor(who.color)}` }, memberName(who)) : h('span', { class: 'ntag' }, 'Either')));
           }),
-          open.length ? null : h('tr', {}, h('td', { colspan: 5, class: 'muted' }, 'Nothing due today.')),
-          h('tr', { class: 'new-row' }, h('td', { colspan: 5 },
+          open.length ? null : h('tr', {}, h('td', { colspan: 4, class: 'muted' }, 'Nothing due today.')),
+          h('tr', { class: 'new-row' }, h('td', { colspan: 4 },
             h('button', { class: 'tlink muted', onclick: () => { state.draftTask = { title: '', list_id: state.activeList || (state.lists[0] || {}).id, assignee: null, due: null, notes: '', repeat_rule: null }; state.editing = 'new'; render(); setTimeout(() => focusKeep('ed-title'), 30); } }, '+ New')))))),
-    total ? h('a', { href: '#todo', class: 'link' }, `All ${total} open to-dos →`) : null);
+    total ? h('a', { href: '#todo', class: 'link' }, `All ${total} open tasks →`) : null);
 }

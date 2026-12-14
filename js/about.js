@@ -4,16 +4,16 @@
 const APP_UPDATED = '2026-12-13';
 const ABOUT_SECTIONS = [
   { icon: 'home', title: 'Home', intro: 'Your day at a glance as soon as you open the app.', points: [
-    'To-dos due today or overdue, and how many open to-dos each of you has',
+    'Tasks due today or overdue, and how many open tasks each of you has',
     'The latest message, today’s plans for both of you, and a countdown to your next trip',
-    'This week at a glance: each day’s events and to-dos due; tap a day to open it in the calendar',
+    'This week at a glance: each day’s events and tasks due; tap a day to open it in the calendar',
     'Current weather for your town with a little buddy dressed for it (mouse, monkey, piglet or puppy); tap it for the next 12 hours, the 7-day forecast and to pick your buddy',
     'Always opens on Home when you start the app or sign back in',
     'Rearrange or hide sections with Edit Home, with a live preview for phone or computer',
   ] },
   { icon: 'calendar', title: 'Calendar', intro: 'Both of your schedules in one place, plus a shared “Ours” calendar.', points: [
     'Agenda, Week (a paper-planner layout with shared weekly notes) and Month views',
-    'Your events, hers, and shared “Ours” events in their own colours; tap Me / Her / Ours / To-dos to show or hide them',
+    'Your events, hers, and shared “Ours” events in their own colours; tap Me / Her / Ours / Tasks to show or hide them',
     'Connect Google Calendar and tick the calendars to show; a shared Family calendar can show as “Ours”',
     'Add, edit and delete Google Calendar events right from Home Base; they sync to your phone’s calendar too',
     'Add events for either of you or both, including all-day and multi-day',
@@ -28,11 +28,11 @@ const ABOUT_SECTIONS = [
     'Tap a Google event to see it. Edit is there for your own calendars that Google lets you change, and for any calendar shared as “Ours”',
     'Her own Google events are view only for you, and yours are for her; change those in Google Calendar',
   ] },
-  { icon: 'todo', title: 'To-do', intro: 'Shared lists that stay in sync on both phones.', points: [
+  { icon: 'todo', title: 'Tasks', intro: 'Shared lists that stay in sync on both phones.', points: [
     'As many lists as you like (Groceries, House, Errands…)',
     'Due dates, notes, and who it’s for: you, her or either',
-    'Repeating to-dos (daily, weekdays, weekly, monthly, yearly) that move to the next date when ticked, with Undo',
-    'Filter by Mine, Hers or Either; send any to-do into the chat',
+    'Repeating tasks (daily, weekdays, weekly, monthly, yearly) that move to the next date when ticked, with Undo',
+    'Filter by Mine, Hers or Either; send any task into the chat',
     'A daily reminder notification for what’s due, at the time you choose',
   ] },
   { icon: 'trips', title: 'Trips', intro: 'Everything for a trip in one place, from idea to unpacking.', points: [
@@ -44,7 +44,7 @@ const ABOUT_SECTIONS = [
   ] },
   { icon: 'messages', title: 'Messages', intro: 'A private chat just for the two of you.', points: [
     'Text, links and photos, with “Seen” read receipts and an unread badge',
-    'Share to-dos, trips and calendar events as tappable cards',
+    'Share tasks, trips and calendar events as tappable cards',
     'Notifications on your phones when a message arrives, even with the app closed',
   ] },
   { icon: 'settings', title: 'Make it yours', intro: 'Each phone can be set up its own way.', points: [
@@ -70,7 +70,7 @@ function AboutView() {
       icon('logo', 'icon about-logo'),
       h('div', {},
         h('h2', {}, APP),
-        h('p', {}, 'A private app for the two of you: a shared calendar, to-do lists, trip planning and messages, on your phones and in any browser.'),
+        h('p', {}, 'A private app for the two of you: a shared calendar, task lists, trip planning and messages, on your phones and in any browser.'),
         h('p', { class: 'muted small' }, `Last updated ${updated}${DEMO ? ' · Demo mode' : ''}`))),
     h('div', { class: 'about-grid' },
       ABOUT_SECTIONS.map((sec) =>
