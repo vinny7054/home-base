@@ -682,6 +682,10 @@ function Shell() {
     state.jumpOpen ? JumpSheet() : null,
     state.searchOpen ? SearchSheet() : null,
     state.coverOpen ? CoverSheet() : null,
+    state.updateBanner ? h('div', { class: 'update-banner', role: 'status' },
+      h('span', {}, 'A new version of Home Base is ready.'),
+      h('button', { class: 'btn small-btn primary', onclick: () => location.reload() }, 'Reload'),
+      h('button', { class: 'icon-btn', 'aria-label': 'Later', onclick: () => { state.updateBanner = false; render(); } }, icon('x'))) : null,
     state.weatherOpen ? WeatherSheet() : null,
     DEMO ? h('div', { class: 'demo-badge' }, 'Demo mode') : null,
     state.toast ? h('div', { class: 'toast' + (state.toastAction ? ' has-action' : ''), role: 'status' },
@@ -1384,6 +1388,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); markActive(); return; }
     scheduleRefresh();
+    checkForUpdate();
     // Back after a long break (the app was left open in the background): start on Home again.
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000 && state.me && state.route !== 'home' && !state.editing && !state.editingEvent) {
       location.hash = '#home';
@@ -1391,12 +1396,15 @@ async function boot() {
   });
   addEventListener('pagehide', markActive);
   addEventListener('pageshow', (e) => {
+    if (e.persisted) checkForUpdate(); // Safari restored the page from memory without reloading it
     if (e.persisted && hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000 && state.route !== 'home') location.hash = '#home';
   });
   store.subscribe(() => {
     if (store.demo && !state.me) store.members().then((m) => { state.demoMembers = m; render(); });
     scheduleRefresh();
   });
+  checkForUpdate();
+  setInterval(() => { if (document.visibilityState === 'visible') checkForUpdate(); }, 15 * 60 * 1000);
   await listenForAppLinks();
   await startSession();
   registerServiceWorker();
@@ -1458,6 +1466,37 @@ function watchKeyboard() {
   vv.addEventListener('resize', update);
   addEventListener('orientationchange', () => { full = 0; setTimeout(update, 300); });
   update();
+}
+
+// ----- Picking up new versions of the site without a manual reload -----
+// GitHub Pages stamps every file with the time of the last deploy (Last-Modified). We note it when the
+// page loads; when a newer deploy appears we reload, or show a banner if you're in the middle of something.
+const VERSION_FILES = ['app.js', 'styles.css', 'index.html'];
+let loadedDeploy = 0;
+let updateReady = false;
+async function latestDeploy() {
+  const times = await Promise.all(VERSION_FILES.map(async (f) => {
+    const r = await fetch(f, { method: 'HEAD', cache: 'no-store' });
+    return r.ok ? Date.parse(r.headers.get('last-modified') || '') || 0 : 0;
+  }));
+  return Math.max(...times);
+}
+function safeToReload() {
+  const a = document.activeElement;
+  const typing = a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value;
+  return !typing && !document.querySelector('.sheet-backdrop') && !state.editing && !state.editingEvent && !state.homeEditing;
+}
+async function checkForUpdate() {
+  if (!navigator.onLine) return;
+  try {
+    const t = await latestDeploy();
+    if (!t) return;
+    if (!loadedDeploy) { loadedDeploy = t; return; }
+    if (t > loadedDeploy) updateReady = true;
+  } catch { return; }
+  if (!updateReady) return;
+  if (safeToReload()) { location.reload(); return; }
+  if (!state.updateBanner) { state.updateBanner = true; render(); }
 }
 
 function registerServiceWorker() {

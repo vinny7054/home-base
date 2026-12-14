@@ -1685,3 +1685,12 @@ html.native.kb-open .main { padding-bottom: 24px; }
 .rt-years th:first-child, .rt-years td:first-child { text-align: left; }
 .rt-years th { color: var(--muted); font-weight: 600; }
 .rt-years tr.short td { color: var(--danger); }
+
+/* ---------- New version banner ---------- */
+.update-banner {
+  position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + var(--sab) + 12px);
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 999px;
+  background: var(--text); color: var(--bg); box-shadow: 0 8px 24px rgb(0 0 0 / .2); font-size: 14px; max-width: calc(100% - 24px);
+}
+.update-banner .icon-btn { color: var(--bg); }
+@media (min-width: 820px) { .update-banner { bottom: 20px; } }
