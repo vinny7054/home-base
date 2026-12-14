@@ -171,6 +171,13 @@ are stored in a folder named after your household.
 
 ---
 
+## Android app
+
+An optional Android app (built with [Capacitor](https://capacitorjs.com/)) lives in `android/`. It opens the website, so changes to the site show up in the app the next time it starts; a new APK is only needed for native changes. On top of the web app it adds Android notifications through Firebase Cloud Messaging and the hardware Back button.
+
+- **Build:** the "Android app" GitHub Action builds an APK on every push. Run it by hand (Actions → Android app → Run workflow) to also publish it as a GitHub Release.
+- **Notifications:** create a Firebase project with an Android app for your package name, add its `google-services.json` as the `GOOGLE_SERVICES_JSON` Actions secret, and a service-account key as the `FCM_SERVICE_ACCOUNT` Supabase secret. The `device_tokens` table and functions are in `supabase/schema.sql`.
+
 ## Good to know
 - **Free Supabase projects pause after a week with no use.** Daily use keeps it awake; if it pauses,
   click **Restore** in the dashboard.
