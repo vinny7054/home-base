@@ -1544,6 +1544,11 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 .wx-hl { white-space: pre; }
 .wx-now + .link { margin-top: 8px; display: inline-block; }
 .wx-sheet { max-width: 560px; }
+.wx-ask { max-width: 1128px; margin: 0 auto 22px; padding: 14px 16px; box-sizing: border-box; background: var(--surface-2); border-radius: 8px; width: calc(100% - 40px); }
+.wx-ask p { margin: 0 0 10px; font-size: 15px; }
+.wx-ask .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wx-ask-later { padding: 8px 6px; min-height: 36px; }
+@media (min-width: 820px) { .wx-ask { width: calc(100% - 112px); } }
 .wx-hero { display: flex; align-items: center; gap: 18px; margin: 4px 0 12px; }
 .wx-hero p { margin: 2px 0 0; }
 .wx-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
