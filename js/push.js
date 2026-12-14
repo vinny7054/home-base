@@ -38,7 +38,7 @@ async function nativeRegister() {
   if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await P.requestPermissions();
   if (perm.receive !== 'granted') throw new Error('Notifications are blocked. Turn them on in Android Settings → Apps → Home Base → Notifications.');
   await P.createChannel({ id: 'messages', name: 'Messages', description: 'New messages', importance: 5, visibility: 1, vibration: true });
-  await P.createChannel({ id: 'tasks', name: 'Task reminders', description: 'To-dos due today', importance: 3, visibility: 1 });
+  await P.createChannel({ id: 'tasks', name: 'To-do reminders', description: 'To-dos due today', importance: 3, visibility: 1 });
   const token = await new Promise((resolve, reject) => {
     fcmWaiter = { resolve, reject };
     setTimeout(() => { if (fcmWaiter) { fcmWaiter = null; reject(new Error('No reply from Google. Check your connection and try again.')); } }, 20000);
@@ -114,11 +114,11 @@ async function testReminder() {
 const hourLabel = (hr) => new Date(2000, 0, 1, hr).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 function TaskReminderSection() {
-  if (state.remindersMissing) return h('p', { class: 'muted small' }, 'Task reminders need a one-time database step (see the setup message).');
+  if (state.remindersMissing) return h('p', { class: 'muted small' }, 'To-do reminders need a one-time database step (see the setup message).');
   const r = state.reminders;
   if (!r) return null;
   return h('div', { class: 'reminder-box' },
-    h('h3', { class: 'theme-group' }, 'Task reminders'),
+    h('h3', { class: 'theme-group' }, 'To-do reminders'),
     h('label', { class: 'check-row' },
       h('input', { type: 'checkbox', checked: !!r.task_reminders, onchange: (e) => setReminders({ task_reminders: e.target.checked }) }),
       h('span', {}, 'Remind me about to-dos that are due')),
@@ -209,7 +209,7 @@ function NotificationsCard() {
   }
   return Card('Notifications',
     state.pushOn
-      ? h('p', {}, `On for this phone. You’ll get a notification when ${o ? o.name : 'the other person'} sends a message, and task reminders below.`)
+      ? h('p', {}, `On for this phone. You’ll get a notification when ${o ? o.name : 'the other person'} sends a message, and to-do reminders below.`)
       : h('p', {}, `Get a notification on this phone when ${o ? o.name : 'the other person'} sends a message, even when the app is closed.`),
     h('div', { class: 'btn-row' },
       state.pushOn
