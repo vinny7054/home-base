@@ -78,8 +78,8 @@ function TodoView() {
     list
       ? [
           h('form', { class: 'add-task', onsubmit: addTask },
-            h('input', { name: 'title', placeholder: `Add to ${list.name}…`, 'data-keep': 'new-task', autocomplete: 'off', maxlength: 200, 'aria-label': 'New task' }),
-            h('button', { class: 'btn primary', 'aria-label': 'Add task' }, icon('plus'))),
+            h('input', { name: 'title', placeholder: `Add to ${list.name}…`, 'data-keep': 'new-task', autocomplete: 'off', maxlength: 200, 'aria-label': 'New to-do' }),
+            h('button', { class: 'btn primary', 'aria-label': 'Add to-do' }, icon('plus'))),
           open.length
             ? h('ul', { class: 'tasks' }, open.map((t) => TaskRow(t)))
             : Empty(all.some((t) => !t.done) ? 'Nothing here with this filter.' : 'All done. Nice.'),
@@ -93,7 +93,7 @@ function TodoView() {
           h('div', { class: 'list-actions' },
             state.confirmDeleteList === list.id
               ? [
-                  h('span', { class: 'muted' }, `Delete “${list.name}” and its ${all.length} task${all.length === 1 ? '' : 's'}?`),
+                  h('span', { class: 'muted' }, `Delete “${list.name}” and its ${all.length} to-do${all.length === 1 ? '' : 's'}?`),
                   h('button', { class: 'btn danger', onclick: () => deleteList(list.id) }, 'Delete'),
                   h('button', { class: 'btn', onclick: () => { state.confirmDeleteList = null; render(); } }, 'Cancel'),
                 ]
@@ -153,7 +153,7 @@ function TaskEditor() {
       onkeydown: (e) => { if (e.key === 'Escape') close(); },
     },
     h('form', {
-        class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Edit task',
+        class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Edit to-do',
         onsubmit: (e) => {
           e.preventDefault();
           const f = new FormData(e.target);
@@ -169,7 +169,7 @@ function TaskEditor() {
           if (patch.repeat_rule && alignsWith(patch.repeat_rule)) patch.due = firstOnOrAfter(patch.repeat_rule, patch.due); // e.g. move to the next Tuesday
           state.editing = null;
           if (isNew) {
-            if (!String(f.get('title') || '').trim()) { showToast('Give the task a name'); return; }
+            if (!String(f.get('title') || '').trim()) { showToast('Give the to-do a name'); return; }
             if (patch.list_id !== state.activeList) state.activeList = patch.list_id;
             state.tasks = [...state.tasks, { ...patch, id: 'tmp-' + uid(), done: false, created_at: new Date().toISOString() }];
             render();
@@ -182,9 +182,9 @@ function TaskEditor() {
         },
       },
       h('div', { class: 'sheet-head' },
-        h('h2', {}, isNew ? 'New task' : 'Edit task'),
+        h('h2', {}, isNew ? 'New to-do' : 'Edit to-do'),
         h('button', { type: 'button', class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, icon('x'))),
-      h('label', { class: 'field' }, h('span', {}, 'Task'),
+      h('label', { class: 'field' }, h('span', {}, 'To-do'),
         h('input', { name: 'title', value: t.title, 'data-keep': 'ed-title', required: true, maxlength: 200 })),
       h('label', { class: 'field' }, h('span', {}, 'Notes'),
         h('textarea', { name: 'notes', rows: 3, 'data-keep': 'ed-notes', value: t.notes || '' })),
@@ -224,5 +224,5 @@ function TaskEditor() {
           type: 'button', class: 'btn',
           onclick: () => { state.editing = null; sendChat({ ref_type: 'task', ref_id: t.id }); location.hash = '#messages'; },
         }, icon('messages', 'icon tiny'), 'Send to chat'),
-        h('button', { class: 'btn primary' }, isNew ? 'Add task' : 'Save'))));
+        h('button', { class: 'btn primary' }, isNew ? 'Add to-do' : 'Save'))));
 }

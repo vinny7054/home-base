@@ -30,7 +30,7 @@ function linkify(text) {
 function messagePreview(m) {
   if (m.body) return m.body;
   if (m.attachment_url) return 'Photo';
-  if (m.ref_type === 'task') return 'Shared a task';
+  if (m.ref_type === 'task') return 'Shared a to-do';
   if (m.ref_type === 'trip') return 'Shared a trip';
   return '';
 }
@@ -62,11 +62,11 @@ function PhotoView(path) {
 
 function TaskRefCard(m) {
   const t = state.tasks.find((x) => x.id === m.ref_id);
-  if (!t) return h('div', { class: 'ref-card gone' }, 'This task was deleted');
+  if (!t) return h('div', { class: 'ref-card gone' }, 'This to-do was deleted');
   const l = state.lists.find((x) => x.id === t.list_id);
   const who = state.members.find((x) => x.id === t.assignee);
   return h('button', { class: 'ref-card', onclick: () => { state.editing = t.id; render(); } },
-    h('span', { class: 'ref-kind' }, icon('todo', 'icon tiny'), l ? l.name : 'Task'),
+    h('span', { class: 'ref-kind' }, icon('todo', 'icon tiny'), l ? l.name : 'To-do'),
     h('span', { class: 'ref-title' + (t.done ? ' done' : '') }, t.title),
     t.due || who
       ? h('span', { class: 'ref-meta' }, [t.due ? 'Due ' + fmtDue(t.due) : null, who ? 'for ' + memberName(who) : null].filter(Boolean).join(' · '))

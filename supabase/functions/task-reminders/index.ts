@@ -32,8 +32,8 @@ function message(tasks, today) {
   const overdue = tasks.length - dueToday;
   const s = (n) => (n === 1 ? '' : 's');
   const title = dueToday && overdue ? `${dueToday} due today, ${overdue} overdue`
-    : dueToday ? `${dueToday} task${s(dueToday)} due today`
-    : `${overdue} overdue task${s(overdue)}`;
+    : dueToday ? `${dueToday} to-do${s(dueToday)} due today`
+    : `${overdue} overdue to-do${s(overdue)}`;
   const names = tasks.slice(0, 4).map((t) => t.title);
   const body = names.join(', ') + (tasks.length > 4 ? ` and ${tasks.length - 4} more` : '');
   return { title, body };

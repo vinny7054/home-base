@@ -6,7 +6,7 @@ const HUB_CARDS = {
   minical: { name: 'This week', render: () => WeekCard() },
   clock: { name: 'Clock', render: () => ClockCard() },
   links: { name: 'Quick links', render: () => LinksCard() },
-  tasks: { name: 'Get things done (task table)', render: () => TasksTableCard() },
+  tasks: { name: 'Get things done (due to-dos)', render: () => TasksTableCard() },
 };
 const HUB_COLS = [['left', 'Left'], ['mid', 'Middle'], ['right', 'Right']];
 const HUB_DEFAULT = { left: ['minical', 'clock', 'links'], mid: ['today', 'tasks', 'trip'], right: ['weather', 'due', 'messages', 'open'], hidden: [] };
