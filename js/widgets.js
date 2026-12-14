@@ -71,7 +71,7 @@ function TasksTableCard() {
   const t = todayISO();
   const open = state.tasks.filter((x) => !x.done && x.due && x.due <= t).sort(byDue).slice(0, 8);
   const total = state.tasks.filter((x) => !x.done).length;
-  return Card('Get things done',
+  return Card('To-dos due',
     h('div', { class: 'ntable-wrap' },
       h('table', { class: 'ntable' },
         h('thead', {}, h('tr', {},
