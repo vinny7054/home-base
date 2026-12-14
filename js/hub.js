@@ -55,13 +55,12 @@ function toggleHub(id) {
   saveHubLayout(l);
 }
 
-function HubCover(editable) {
+function HubCover() {
   const url = coverUrl();
   const themed = coverChoice() === 'theme';
   return h('div', { class: 'hub-cover' + (url || themed ? '' : ' no-cover') },
     url ? h('img', { src: url, alt: '', class: 'hub-cover-img' }) : null,
-    themed ? h('div', { class: 'hub-cover-theme', 'aria-hidden': 'true' }) : null,
-    editable ? h('button', { class: 'cover-btn', onclick: () => { state.coverOpen = true; render(); } }, url || themed ? 'Change cover' : 'Add cover') : null);
+    themed ? h('div', { class: 'hub-cover-theme', 'aria-hidden': 'true' }) : null);
 }
 
 function HubHomeContent(layout, { editable = false } = {}) {
@@ -70,10 +69,12 @@ function HubHomeContent(layout, { editable = false } = {}) {
   const col = (c) => h('div', { class: `hub-col hub-col-${c === 'mid' ? 'mid' : 'side'} hub-${c}` },
     layout[c].filter((id) => !layout.hidden.includes(id)).map((id) => HUB_CARDS[id].render()));
   return [
-    HubCover(editable),
+    HubCover(),
     h('div', { class: 'hub-title-block' },
       h('h1', { class: 'hub-title' }, `${greet}, ${state.me.name}`),
-      h('p', { class: 'hub-sub' }, new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))),
+      h('div', { class: 'hub-sub' },
+        h('span', {}, new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })),
+        editable ? h('button', { class: 'btn small-btn hub-edit-btn', onclick: () => { state.homeEditing = true; render(); window.scrollTo(0, 0); } }, 'Edit Home') : null)),
     h('div', { class: 'hub-grid' }, col('left'), col('mid'), col('right')),
   ];
 }
@@ -81,10 +82,7 @@ function HubHomeContent(layout, { editable = false } = {}) {
 function HubHome() {
   const layout = hubLayout();
   if (!state.homeEditing) {
-    return [
-      HubHomeContent(layout, { editable: true }),
-      h('button', { class: 'link muted home-edit-link', onclick: () => { state.homeEditing = true; render(); window.scrollTo(0, 0); } }, 'Edit Home'),
-    ];
+    return HubHomeContent(layout, { editable: true });
   }
   const row = (id, c, i, arr) => {
     const hidden = layout.hidden.includes(id);
@@ -101,7 +99,7 @@ function HubHome() {
   };
   return [
     Header('Edit Home'),
-    h('p', { class: 'muted small edit-hint' }, `Move sections between columns with ← →, reorder with ↑ ↓, and Hide what you don’t need. On a phone the columns stack. Only changes this ${isDesktopLayout() ? 'computer' : 'phone'}.`),
+    h('p', { class: 'muted small edit-hint' }, `Move sections between columns with ← →, reorder with ↑ ↓, Hide what you don’t need, and change the cover picture. On a phone the columns stack. Only changes this ${isDesktopLayout() ? 'computer' : 'phone'}.`),
     h('div', { class: 'hub-edit-cols' },
       HUB_COLS.map(([c, label]) =>
         h('div', { class: 'hub-edit-col' },
@@ -109,6 +107,7 @@ function HubHome() {
           layout[c].length ? layout[c].map((id, i, arr) => row(id, c, i, arr)) : h('p', { class: 'muted small' }, 'Empty')))),
     h('div', { class: 'btn-row home-edit-actions' },
       h('button', { class: 'btn primary', onclick: () => { state.homeEditing = false; render(); } }, 'Done'),
+      h('button', { class: 'btn', onclick: () => { state.coverOpen = true; render(); } }, coverUrl() || coverChoice() === 'theme' ? 'Change cover' : 'Add cover'),
       h('button', { class: 'btn', onclick: () => saveHubLayout(null) }, 'Reset')),
     HubPreview(layout),
   ];
