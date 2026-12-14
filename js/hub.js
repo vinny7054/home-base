@@ -70,9 +70,8 @@ function HubHomeContent(layout, { editable = false } = {}) {
   return [
     HubCover(editable),
     h('div', { class: 'hub-title-block' },
-      icon('logo', 'icon hub-page-icon'),
-      h('h1', { class: 'hub-title' }, APP),
-      h('p', { class: 'hub-sub' }, `${greet}, ${state.me.name} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`)),
+      h('h1', { class: 'hub-title' }, `${greet}, ${state.me.name}`),
+      h('p', { class: 'hub-sub' }, new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))),
     h('div', { class: 'hub-grid' }, col('left'), col('mid'), col('right')),
   ];
 }

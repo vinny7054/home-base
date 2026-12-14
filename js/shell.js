@@ -206,11 +206,11 @@ function OpenTasksCard() {
   return Card('Open to-dos',
     h('div', { class: 'stats' },
       h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'mine'; } },
-        h('b', {}, String(mine.length)), h('span', {}, 'assigned to me')),
+        h('b', {}, String(mine.length)), h('span', {}, 'Me')),
       other() ? h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'theirs'; } },
-        h('b', {}, String(theirs.length)), h('span', {}, `assigned to ${other().name}`)) : null,
+        h('b', {}, String(theirs.length)), h('span', {}, other().name)) : null,
       h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'either'; } },
-        h('b', {}, String(state.tasks.filter((x) => !x.done && !x.assignee).length)), h('span', {}, 'for either of us'))));
+        h('b', {}, String(state.tasks.filter((x) => !x.done && !x.assignee).length)), h('span', {}, 'Either'))));
 }
 
 // ----- customisable Home layout (saved on this device) -----
