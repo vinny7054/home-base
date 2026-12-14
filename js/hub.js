@@ -101,6 +101,7 @@ function HubHomeContent(layout, { editable = false } = {}) {
         h('span', {}, new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })),
         editable ? h('button', { class: 'btn small-btn hub-edit-btn', onclick: () => { state.homeEditing = true; render(); window.scrollTo(0, 0); } }, 'Edit Home') : null,
         DaySummary())),
+    editable && !layout.hidden.includes('weather') ? WeatherAsk() : null,
     h('div', { class: 'hub-grid' }, col('left'), col('mid'), col('right')),
   ];
 }
@@ -224,6 +225,18 @@ setInterval(() => { if (state.me) loadWeather(); }, 20 * 60 * 1000);
 
 const wxTime = (s) => new Date(s).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const wxHour = (s) => new Date(s).toLocaleTimeString([], { hour: 'numeric' });
+
+// Shown once at the top of Home until this device has a weather location (or someone taps Not now).
+function WeatherAsk() {
+  const p = wxPrefs();
+  if (p.lat || p.askDismissed) return null;
+  return h('section', { class: 'wx-ask', 'aria-label': 'Set up the weather' },
+    h('p', {}, h('b', {}, 'Where are you?'), ' Add your town once and the weather buddy shows today’s weather here.'),
+    h('div', { class: 'btn-row' },
+      h('button', { class: 'btn primary', onclick: wxUseHere, disabled: state.wxLocating }, state.wxLocating ? 'Finding you…' : 'Use my location'),
+      h('button', { class: 'btn', onclick: () => { state.wxChanging = true; state.weatherOpen = true; render(); } }, 'Search for my town'),
+      h('button', { class: 'link muted wx-ask-later', onclick: () => { saveWxPrefs({ askDismissed: true }); render(); } }, 'Not now')));
+}
 
 function WeatherCard() {
   const p = wxPrefs();
