@@ -6,5 +6,9 @@
     "SystemBars": {
       "insetsHandling": "css"
     }
+  },
+  "server": {
+    "url": "https://vinny7054.github.io/home-base/",
+    "errorPath": "offline.html"
   }
 }
