@@ -910,15 +910,10 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 .hub-cover { position: relative; height: 96px; background: var(--surface-2); overflow: hidden; }
 .hub-cover.no-cover { height: 8px; background: none; }
 .hub-cover-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cover-btn {
-  position: absolute; right: 16px; bottom: 12px; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer;
-  font: 500 13px var(--font-ui, system-ui); background: rgb(255 255 255 / .88); color: #37352f; opacity: 0; transition: opacity .15s;
-}
-.hub-cover:hover .cover-btn, .cover-btn:focus-visible, .hub-cover.no-cover .cover-btn { opacity: 1; }
-@media (hover: none) { .cover-btn { opacity: .9; } }
 .hub-title-block { padding: 0 20px; max-width: 1240px; margin: 0 auto; }
 .hub-title { font-family: var(--font-head); font-size: 32px; font-weight: 700; margin: 22px 0 4px; letter-spacing: -.01em; line-height: 1.15; text-wrap: balance; }
-.hub-sub { margin: 0 0 18px; color: var(--muted); font-size: 15px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.hub-sub { margin: 0 0 18px; color: var(--muted); font-size: 15px; padding-bottom: 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hub-edit-btn { min-height: 36px; font-size: 13.5px; }
 @media (min-width: 820px) {
   .hub-cover { height: 250px; }
   .hub-title-block { padding: 0 56px; }
@@ -931,7 +926,9 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
   grid-template-columns: minmax(0, 1fr); grid-template-areas: "mid" "right" "left";
 }
 .hub-left { grid-area: left; } .hub-mid { grid-area: mid; } .hub-right { grid-area: right; }
-@media (min-width: 820px) { .hub-grid { padding: 8px 56px 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "mid mid" "left right"; } }
+@media (min-width: 820px) { .hub-grid { padding: 8px 56px 0; } }
+/* Tablets and small laptops: the right column (weather, trip) sits beside Today instead of below everything */
+@media (min-width: 1000px) { .hub-grid { grid-template-columns: minmax(0, 1fr) 260px; grid-template-areas: "mid right" "left right"; } }
 @media (min-width: 1180px) { .hub-grid { grid-template-columns: 250px minmax(0, 1fr) 280px; grid-template-areas: "left mid right"; } }
 .hub-col { display: flex; flex-direction: column; gap: 30px; min-width: 0; }
 .hub-grid .card { background: none; border: 0; padding: 0; margin: 0; border-radius: 0; }
@@ -1085,7 +1082,6 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 .route-home .home-edit-link { margin-bottom: 24px; }
 /* Hub previews */
 .pv-hub.pv-desktop .pv-main { padding: 0; }
-.pv-hub .hub-cover .cover-btn { display: none; }
 .pv-hub.pv-phone { width: 396px; padding: 0 0 24px; }
 .pv-hub.pv-phone .hub-grid { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "mid" "right" "left" !important; padding: 8px 14px 0; }
 .pv-hub.pv-phone .hub-title-block { padding: 0 14px; }
