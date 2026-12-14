@@ -42,11 +42,10 @@ const TABS = [
   ['todo', 'To-do'],
   ['trips', 'Trips'],
   ['messages', 'Messages'],
-  ['retire', 'Retire'],
 ];
 
 function Shell() {
-  const views = { home: HomeView, calendar: CalendarView, todo: TodoView, trips: TripsView, messages: MessagesView, retire: RetireView, account: SettingsView, about: AboutView };
+  const views = { home: HomeView, calendar: CalendarView, todo: TodoView, trips: TripsView, messages: MessagesView, account: SettingsView, about: AboutView };
   const view = views[state.route] || HomeView;
   return [
     h('div', { class: 'shell route-' + state.route },
@@ -151,7 +150,6 @@ async function signOut() {
   }
   await store.signOut();
   state.me = null;
-  state.retire = null;
   state.editing = null;
   state.homeEditing = false;
   goHome();
