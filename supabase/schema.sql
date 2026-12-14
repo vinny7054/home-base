@@ -411,3 +411,44 @@ select cron.schedule(
 -- ---------- Add and edit Google Calendar events from Home Base ----------
 alter table public.google_accounts add column if not exists scope text;
 alter table public.google_calendars add column if not exists can_write boolean not null default false;
+
+-- ---------- Android app notifications (Firebase Cloud Messaging) ----------
+-- One row per phone running the Android app. The app registers its token through
+-- register_device_token(), which also moves a token to whoever signed in on that phone.
+create table if not exists public.device_tokens (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  member_id    uuid not null references public.members(id) on delete cascade,
+  token        text not null unique,
+  platform     text not null default 'android',
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+alter table public.device_tokens enable row level security;
+drop policy if exists "own device tokens" on public.device_tokens;
+create policy "own device tokens" on public.device_tokens
+  for select to authenticated using (member_id = public.my_member_id());
+grant select on public.device_tokens to authenticated;
+grant all on public.device_tokens to service_role;
+
+create or replace function public.register_device_token(p_token text, p_platform text default 'android')
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if public.my_member_id() is null then raise exception 'not a household member'; end if;
+  if coalesce(length(p_token), 0) < 20 then raise exception 'invalid token'; end if;
+  insert into public.device_tokens (household_id, member_id, token, platform)
+  values (public.my_household(), public.my_member_id(), p_token, coalesce(p_platform, 'android'))
+  on conflict (token) do update
+    set household_id = excluded.household_id, member_id = excluded.member_id,
+        platform = excluded.platform, updated_at = now();
+end $$;
+
+create or replace function public.unregister_device_token(p_token text)
+returns void language sql security definer set search_path = public as $$
+  delete from public.device_tokens where token = p_token and member_id = public.my_member_id();
+$$;
+
+revoke all on function public.register_device_token(text, text) from public, anon;
+revoke all on function public.unregister_device_token(text) from public, anon;
+grant execute on function public.register_device_token(text, text) to authenticated;
+grant execute on function public.unregister_device_token(text) to authenticated;

@@ -442,6 +442,12 @@ async function makeSupabaseStore() {
     async deletePushSubscription(endpoint) {
       must(await sb.from('push_subscriptions').delete().eq('endpoint', endpoint));
     },
+    async registerDeviceToken(token) {
+      must(await sb.rpc('register_device_token', { p_token: token, p_platform: 'android' }));
+    },
+    async unregisterDeviceToken(token) {
+      must(await sb.rpc('unregister_device_token', { p_token: token }));
+    },
     async photoUrls(paths) {
       const { data, error } = await sb.storage.from('chat').createSignedUrls(paths, 60 * 60 * 24);
       if (error || !data) return {};
@@ -708,6 +714,11 @@ function goHome() {
   state.openTrip = null;
 }
 async function signOut() {
+  if (NATIVE && state.pushOn) {
+    // Stop this phone getting the signed-out person's notifications.
+    try { const t = localStorage.getItem(FCM_KEY); if (t) await store.unregisterDeviceToken(t); } catch {}
+    state.pushOn = false;
+  }
   await store.signOut();
   state.me = null;
   state.editing = null;
@@ -1401,6 +1412,7 @@ async function listenForAppLinks() {
     App.minimizeApp();
   });
   watchKeyboard();
+  listenForNativePush();
   try { handle((await App.getLaunchUrl())?.url); } catch {}
 }
 
@@ -1441,7 +1453,51 @@ boot();
 
 // ---------- push notifications ----------
 const pushSupported = () =>
-  !DEMO && !NATIVE && !!CONFIG.vapidPublicKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  !DEMO && (NATIVE ? !!(window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications)
+    : !!CONFIG.vapidPublicKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+
+// ----- Android app: Firebase Cloud Messaging through the Capacitor plugin -----
+const FCM_KEY = 'homebase-fcm-token';
+const nativePush = () => window.Capacitor.Plugins.PushNotifications;
+let fcmWaiter = null;
+
+function listenForNativePush() {
+  if (!NATIVE || !pushSupported()) return;
+  const P = nativePush();
+  P.addListener('registration', async ({ value }) => {
+    try { localStorage.setItem(FCM_KEY, value); } catch {}
+    if (fcmWaiter) { fcmWaiter.resolve(value); fcmWaiter = null; return; }
+    if (state.me && state.pushOn) { try { await store.registerDeviceToken(value); } catch {} } // Google refreshed the token
+  });
+  P.addListener('registrationError', (e) => { if (fcmWaiter) { fcmWaiter.reject(new Error(e.error || 'registration failed')); fcmWaiter = null; } });
+  P.addListener('pushNotificationActionPerformed', ({ notification }) => {
+    const url = (notification && notification.data && notification.data.url) || '';
+    const hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
+    if (ROUTES.includes(hash.slice(1))) location.hash = hash;
+    scheduleRefresh();
+  });
+  P.addListener('pushNotificationReceived', (n) => {
+    scheduleRefresh();
+    const url = (n.data && n.data.url) || '';
+    if (!(url.includes('#messages') && state.route === 'messages')) showToast(n.title ? `${n.title}: ${n.body || ''}` : (n.body || 'New notification'));
+  });
+}
+
+async function nativeRegister() {
+  const P = nativePush();
+  let perm = await P.checkPermissions();
+  if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await P.requestPermissions();
+  if (perm.receive !== 'granted') throw new Error('Notifications are blocked. Turn them on in Android Settings → Apps → Home Base → Notifications.');
+  await P.createChannel({ id: 'messages', name: 'Messages', description: 'New messages', importance: 5, visibility: 1, vibration: true });
+  await P.createChannel({ id: 'tasks', name: 'Task reminders', description: 'To-dos due today', importance: 3, visibility: 1 });
+  const token = await new Promise((resolve, reject) => {
+    fcmWaiter = { resolve, reject };
+    setTimeout(() => { if (fcmWaiter) { fcmWaiter = null; reject(new Error('No reply from Google. Check your connection and try again.')); } }, 20000);
+    P.register().catch((e) => { if (fcmWaiter) { fcmWaiter = null; reject(e); } });
+  });
+  await store.registerDeviceToken(token);
+  return token;
+}
 
 function b64urlToBytes(b64) {
   const pad = '='.repeat((4 - (b64.length % 4)) % 4);
@@ -1457,6 +1513,16 @@ async function pushRegistration() {
 // On start-up: is this phone subscribed? Re-save it, since phones can change the address.
 async function refreshPushState() {
   if (!pushSupported() || !state.me) return;
+  if (NATIVE) {
+    try {
+      const perm = await nativePush().checkPermissions();
+      state.pushOn = perm.receive === 'granted' && !!localStorage.getItem(FCM_KEY);
+      if (state.pushOn) await nativeRegister();
+    } catch { state.pushOn = false; }
+    await loadReminders();
+    render();
+    return;
+  }
   try {
     const reg = await pushRegistration();
     const sub = await reg.pushManager.getSubscription();
@@ -1519,6 +1585,17 @@ function TaskReminderSection() {
 async function enablePush() {
   state.pushBusy = true;
   render();
+  if (NATIVE) {
+    try {
+      await nativeRegister();
+      state.pushOn = true;
+      await loadReminders();
+      showToast('Notifications are on for this phone');
+    } catch (e) { showToast(e.message || String(e)); }
+    state.pushBusy = false;
+    render();
+    return;
+  }
   try {
     const perm = await Notification.requestPermission();
     if (perm === 'granted') {
@@ -1540,6 +1617,19 @@ async function enablePush() {
 async function disablePush() {
   state.pushBusy = true;
   render();
+  if (NATIVE) {
+    try {
+      const token = localStorage.getItem(FCM_KEY);
+      if (token) await store.unregisterDeviceToken(token);
+      await nativePush().unregister();
+      localStorage.removeItem(FCM_KEY);
+      state.pushOn = false;
+      showToast('Notifications are off for this phone');
+    } catch (e) { showToast('Couldn’t turn off notifications: ' + (e.message || e)); }
+    state.pushBusy = false;
+    render();
+    return;
+  }
   try {
     const reg = await pushRegistration();
     const sub = await reg.pushManager.getSubscription();
@@ -1558,20 +1648,12 @@ async function disablePush() {
 
 function NotificationsCard() {
   if (DEMO) return Card('Notifications', h('p', { class: 'muted' }, 'Message notifications work in the live app, not in demo mode.'));
-  if (NATIVE) {
-    return Card('Notifications',
-      h('p', { class: 'muted' }, 'The Android app can’t show notifications yet. To keep getting them, leave notifications on in the Home Base web app installed from Chrome.'));
-  }
-  if (NATIVE) {
-    return Card('Notifications',
-      h('p', { class: 'muted' }, 'Notifications aren’t set up in the Android app yet. For now, message and task notifications work in the web version of Home Base installed from Chrome.'));
-  }
   if (!pushSupported()) {
     return Card('Notifications',
-      h('p', { class: 'muted' }, 'This browser can’t show notifications. On Android, open the app in Chrome and install it (⋮ → Install app), then try again from the installed app.'));
+      h('p', { class: 'muted' }, NATIVE ? 'This version of the app can’t show notifications. Update to the latest build.' : 'This browser can’t show notifications. On Android, open the app in Chrome and install it (⋮ → Install app), then try again from the installed app.'));
   }
   const o = other();
-  if (Notification.permission === 'denied') {
+  if (!NATIVE && Notification.permission === 'denied') {
     return Card('Notifications',
       h('p', {}, 'Notifications are blocked for this app.'),
       h('p', { class: 'muted' }, 'To allow them: Android Settings → Apps → Home Base → Notifications. If it isn’t listed there, Chrome → ⋮ → Settings → Site settings → Notifications → allow this site.'));
