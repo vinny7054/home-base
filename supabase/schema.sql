@@ -452,3 +452,54 @@ revoke all on function public.register_device_token(text, text) from public, ano
 revoke all on function public.unregister_device_token(text) from public, anon;
 grant execute on function public.register_device_token(text, text) to authenticated;
 grant execute on function public.unregister_device_token(text) to authenticated;
+
+-- ---------- Retirement planner ----------
+create table if not exists public.retirement_plans (
+  member_id    uuid primary key default public.my_member_id() references public.members(id) on delete cascade,
+  household_id uuid not null default public.my_household() references public.households(id) on delete cascade,
+  inputs       jsonb not null default '{}'::jsonb,
+  projection   jsonb not null default '{}'::jsonb,
+  updated_at   timestamptz not null default now()
+);
+alter table public.retirement_plans enable row level security;
+drop policy if exists "own plan only" on public.retirement_plans;
+create policy "own plan only" on public.retirement_plans
+  for all to authenticated
+  using (member_id = public.my_member_id())
+  with check (member_id = public.my_member_id() and household_id = public.my_household());
+grant select, insert, update, delete on public.retirement_plans to authenticated;
+
+create table if not exists public.retirement_household (
+  household_id uuid primary key default public.my_household() references public.households(id) on delete cascade,
+  settings     jsonb not null default '{}'::jsonb,
+  updated_by   uuid default public.my_member_id() references public.members(id) on delete set null,
+  updated_at   timestamptz not null default now()
+);
+alter table public.retirement_household enable row level security;
+drop policy if exists "household access" on public.retirement_household;
+create policy "household access" on public.retirement_household
+  for all to authenticated
+  using (household_id = public.my_household())
+  with check (household_id = public.my_household());
+grant select, insert, update, delete on public.retirement_household to authenticated;
+
+create or replace function public.retirement_combined() returns jsonb
+language sql stable security definer set search_path = public as $$
+  with p as (
+    select projection from public.retirement_plans where household_id = public.my_household()
+  ), yr as (
+    select (e->>'y')::int as y, count(*) as n,
+           sum((e->>'w')::numeric) as w, sum((e->>'o65')::numeric) as o65,
+           sum((e->>'c403')::numeric) as c403, sum((e->>'cR')::numeric) as "cR",
+           sum((e->>'pen')::numeric) as pen, sum((e->>'ss')::numeric) as ss
+    from p, jsonb_array_elements(p.projection->'years') e
+    group by 1
+  )
+  select jsonb_build_object(
+    'plans', (select count(*) from p),
+    'b403',  coalesce((select sum((projection->>'b403')::numeric) from p), 0),
+    'roth',  coalesce((select sum((projection->>'roth')::numeric) from p), 0),
+    'years', coalesce((select jsonb_agg(to_jsonb(yr) order by yr.y) from yr), '[]'::jsonb))
+$$;
+revoke all on function public.retirement_combined() from public, anon;
+grant execute on function public.retirement_combined() to authenticated;
