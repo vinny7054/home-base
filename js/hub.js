@@ -6,10 +6,12 @@ const HUB_CARDS = {
   minical: { name: 'This week', render: () => WeekCard() },
   clock: { name: 'Clock', render: () => ClockCard() },
   links: { name: 'Quick links', render: () => LinksCard() },
-  tasks: { name: 'Get things done (due to-dos)', render: () => TasksTableCard() },
+  tasks: { name: 'To-dos due (table)', render: () => TasksTableCard() },
+  due: { ...HOME_CARDS.due, name: 'Due today and overdue (list)' },
 };
 const HUB_COLS = [['left', 'Left'], ['mid', 'Middle'], ['right', 'Right']];
-const HUB_DEFAULT = { left: ['minical', 'clock', 'links'], mid: ['today', 'tasks', 'trip'], right: ['weather', 'due', 'messages', 'open'], hidden: [] };
+// Phones stack middle, right, left: today, due to-dos, messages, weather first. Clock, links and the duplicate due list start hidden.
+const HUB_DEFAULT = { left: ['minical', 'clock', 'links'], mid: ['today', 'tasks', 'messages'], right: ['weather', 'trip', 'open', 'due'], hidden: ['clock', 'links', 'due'] };
 const HUB_KEY = 'homebase-hub-layout';
 
 function hubLayout() {
@@ -23,7 +25,7 @@ function hubLayout() {
     }
   }
   for (const [c] of HUB_COLS) HUB_DEFAULT[c].forEach((id, i) => { if (!seen.has(id)) { l[c].splice(Math.min(i, l[c].length), 0, id); seen.add(id); } });
-  l.hidden = (saved && Array.isArray(saved.hidden) ? saved.hidden : []).filter((id) => HUB_CARDS[id]);
+  l.hidden = (saved && Array.isArray(saved.hidden) ? saved.hidden : HUB_DEFAULT.hidden).filter((id) => HUB_CARDS[id]);
   return l;
 }
 function saveHubLayout(l) {
