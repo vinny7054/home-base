@@ -1,3 +1,5 @@
 node_modules/
 www/
 android/app/google-services.json
+*.jks
+*.keystore

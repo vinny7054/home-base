@@ -23,16 +23,22 @@ android {
         }
     }
     signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+        // Private key from the ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD secrets (see the workflow).
+        homebase {
+            def ks = System.getenv("HB_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("HB_KEYSTORE_PASSWORD")
+                keyAlias "homebase"
+                keyPassword System.getenv("HB_KEYSTORE_PASSWORD")
+            }
         }
     }
     buildTypes {
         debug {
-            signingConfig signingConfigs.debug
+            if (System.getenv("HB_KEYSTORE")) {
+                signingConfig signingConfigs.homebase
+            }
         }
         release {
             minifyEnabled true

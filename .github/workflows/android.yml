@@ -33,6 +33,22 @@ jobs:
           fi
           printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           node -e "const j=require('./android/app/google-services.json'); if(!j.client.some(c=>c.client_info.android_client_info.package_name==='com.vinny7054.homebase')) { console.error('google-services.json is for a different app package'); process.exit(1) }"
+      - name: Add the signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::Add the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets. Releases must be signed with the private key so they install over the app."
+              exit 1
+            fi
+            echo "::warning::No signing key secrets; this test build uses a throwaway key and won't install over the app."
+            exit 0
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/homebase.jks"
+          echo "HB_KEYSTORE=$RUNNER_TEMP/homebase.jks" >> "$GITHUB_ENV"
+          echo "HB_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
       - run: ./gradlew assembleDebug
         working-directory: android
       - uses: actions/upload-artifact@v4
