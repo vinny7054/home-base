@@ -35,15 +35,28 @@ function messagePreview(m) {
   return '';
 }
 
+// "just now", "5 min ago", "3h ago", "yesterday", "4 days ago"
+function agoText(iso) {
+  const min = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const d = Math.round(hr / 24);
+  return d === 1 ? 'yesterday' : `${d} days ago`;
+}
+
 function MessagesCard() {
   const last = state.messages[state.messages.length - 1];
   const n = unreadCount();
   const who = last ? (last.sender_id === state.me.id ? 'You' : state.members.find((x) => x.id === last.sender_id)?.name || '') : '';
   return Card('Messages',
     last
-      ? h('a', { href: '#messages', class: 'last-msg' }, h('b', {}, who + ': '), messagePreview(last))
+      ? h('a', { href: '#messages', class: 'last-msg' + (n ? ' unread' : '') }, h('b', {}, who + ': '), messagePreview(last))
       : Empty('No messages yet.'),
-    n ? h('p', { class: 'unread-note' }, `${n} unread`) : null,
+    last ? h('p', { class: 'msg-meta' },
+      n ? h('span', { class: 'unread-note' }, `${n} new`) : null,
+      h('span', {}, agoText(last.created_at))) : null,
     h('a', { href: '#messages', class: 'link' }, 'Open chat →'));
 }
 

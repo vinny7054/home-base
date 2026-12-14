@@ -407,7 +407,9 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 .attach:focus-within { outline: 2px solid var(--accent); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 .last-msg { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.unread-note { color: var(--accent); font-weight: 600; font-size: 14px; }
+.last-msg.unread { font-weight: 600; }
+.msg-meta { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
+.unread-note { color: var(--on-accent); background: var(--accent); font-weight: 600; font-size: 13px; padding: 1px 8px; border-radius: 999px; }
 .sheet-actions { flex-wrap: wrap; }
 .sheet-actions .danger-text { margin-right: auto; }
 
@@ -994,7 +996,14 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 .ntable td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .ntable th + th, .ntable td + td { border-left: 1px solid var(--line); }
 .ntable td.late { color: var(--late); }
-.ntable .c-done { width: 54px; text-align: center; }
+.ntable .m-due { display: none; }
+@media (max-width: 600px) { /* phones: due date sits under the title so the title gets the width */
+  .ntable .c-due { display: none; }
+  .ntable .m-due { display: block; font-size: 13px; color: var(--muted); }
+  .ntable .m-due.late { color: var(--late); font-weight: 600; }
+}
+.ntable th:not(:first-child), .ntable td:not(:first-child) { width: 1%; white-space: nowrap; } /* short columns hug their content; the task title gets the rest */
+.ntable .c-done { text-align: center; }
 .tlink { border: 0; background: none; padding: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .tlink:hover { text-decoration: underline; text-underline-offset: 3px; }
 .nbox { width: 18px; height: 18px; border: 1.5px solid var(--muted); border-radius: 3px; background: var(--surface); cursor: pointer; padding: 0; }
@@ -1002,7 +1011,6 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 .ntag { display: inline-block; font: 500 12.5px var(--font-ui, system-ui); padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--c, var(--muted)) 16%, var(--surface)); white-space: nowrap; }
 .ntag.plain { background: var(--surface-2); }
 .new-row td { border-bottom: 0; }
-@media (max-width: 600px) { .ntable .c-list { display: none; } }
 /* Touch screens: grow small Home controls' tap areas to about 44px without changing how they look */
 @media (pointer: coarse) {
   .nbox, .mini-nav, .wk-ev, .hub-grid .link, .qlink, .tlink { position: relative; }
@@ -1500,6 +1508,7 @@ html.native body::before { content: ''; position: fixed; top: 0; left: 0; right:
 .wk-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wk-more, .wk-due, .wk-free { font-size: 12px; color: var(--muted); border: 0; background: none; padding: 0 0 0 10px; text-align: left; cursor: pointer; }
 .wk-due { color: var(--today); cursor: default; }
+.wk-due.late { color: var(--late); font-weight: 600; }
 .wk-free { cursor: default; font-style: italic; }
 .week-card > .link { display: inline-block; margin: 2px 10px 10px; }
 .hub-grid .week-card > .link { margin: 6px 0 0; }

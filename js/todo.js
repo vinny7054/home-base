@@ -46,6 +46,7 @@ function toggleTask(t) {
   Object.assign(t, patch); // instant feedback
   render();
   save(() => store.updateTask(t.id, patch));
+  if (patch.done) showToast(`Done: ${t.title}`, { label: 'Undo', run: () => toggleTask(t) });
 }
 
 function TodoView() {
