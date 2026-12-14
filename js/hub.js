@@ -6,11 +6,11 @@ const HUB_CARDS = {
   minical: { name: 'This week', render: () => WeekCard() },
   clock: { name: 'Clock', render: () => ClockCard() },
   links: { name: 'Quick links', render: () => LinksCard() },
-  tasks: { name: 'To-dos due (table)', render: () => TasksTableCard() },
+  tasks: { name: 'Tasks due (table)', render: () => TasksTableCard() },
   due: { ...HOME_CARDS.due, name: 'Due today and overdue (list)' },
 };
 const HUB_COLS = [['left', 'Left'], ['mid', 'Middle'], ['right', 'Right']];
-// Phones stack middle, right, left: today, due to-dos, messages, weather first. Clock, links and the duplicate due list start hidden.
+// Phones stack middle, right, left: today, due tasks, messages, weather first. Clock, links and the duplicate due list start hidden.
 const HUB_DEFAULT = { left: ['minical', 'clock', 'links'], mid: ['today', 'tasks', 'messages'], right: ['weather', 'trip', 'open', 'due'], hidden: ['clock', 'links', 'due'] };
 const HUB_KEY = 'homebase-hub-layout';
 
@@ -135,7 +135,7 @@ function HubPreview(layout) {
 }
 
 // Top bar on computers: breadcrumb like Notion.
-const ROUTE_LABELS = { home: 'Home', calendar: 'Calendar', todo: 'To-do', trips: 'Trips', messages: 'Messages', account: 'Settings', about: 'About' };
+const ROUTE_LABELS = { home: 'Home', calendar: 'Calendar', todo: 'Tasks', trips: 'Trips', messages: 'Messages', account: 'Settings', about: 'About' };
 function HubTopbar() {
   const trip = state.openTrip ? state.trips.find((x) => x.id === state.openTrip) : null;
   return h('div', { class: 'hub-topbar' },

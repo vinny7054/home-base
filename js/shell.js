@@ -39,7 +39,7 @@ function restoreInputs(root, { vals, focus, start, end }) {
 const TABS = [
   ['home', 'Home'],
   ['calendar', 'Calendar'],
-  ['todo', 'To-do'],
+  ['todo', 'Tasks'],
   ['trips', 'Trips'],
   ['messages', 'Messages'],
 ];
@@ -203,7 +203,7 @@ function DueCard() {
 function OpenTasksCard() {
   const mine = state.tasks.filter((x) => !x.done && x.assignee === state.me.id);
   const theirs = other() ? state.tasks.filter((x) => !x.done && x.assignee === other().id) : [];
-  return Card('Open to-dos',
+  return Card('Open tasks',
     h('div', { class: 'stats' },
       h('a', { href: '#todo', class: 'stat', onclick: () => { state.filter = 'mine'; } },
         h('b', {}, String(mine.length)), h('span', {}, 'Me')),
@@ -218,7 +218,7 @@ const HOME_CARDS = {
   weather: { name: 'Weather', render: () => WeatherCard() },
   due: { name: 'Due today and overdue', render: () => DueCard() },
   today: { name: 'Today’s calendar', render: () => TodayCard() },
-  open: { name: 'Open to-dos', render: () => OpenTasksCard() },
+  open: { name: 'Open tasks', render: () => OpenTasksCard() },
   messages: { name: 'Messages', render: () => MessagesCard() },
   trip: { name: 'Next trip', render: () => NextTripCard() },
 };

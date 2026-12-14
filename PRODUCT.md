@@ -16,26 +16,26 @@ They use it **as much on phones as on a computer**: phones for quick checks and 
 
 ## Product Purpose
 
-A private household hub: a shared calendar, to-do lists, trip planning and messages in one place.
+A private household hub: a shared calendar, task lists, trip planning and messages in one place.
 
 **Success means one shared glance at the day.** Either person opens the app and instantly sees what's happening and what's due for both of them, without having to ask the other.
 
 ## Positioning
 
-Built for exactly one household of two, not the public. It merges both people's schedules (including their own Google calendars and a shared "Ours" calendar), shared to-dos and a private chat into one view of "us". General calendar or list apps are built for one person or for teams.
+Built for exactly one household of two, not the public. It merges both people's schedules (including their own Google calendars and a shared "Ours" calendar), shared tasks and a private chat into one view of "us". General calendar or list apps are built for one person or for teams.
 
 ## Operating Context
 
 - Opened many times a day on phones, often for a few seconds: what's due, what's on today, any new message.
 - On a computer, Home works as a three-column dashboard.
-- Notifications pull people back in: new messages, and a daily to-do reminder at a time each person picks.
+- Notifications pull people back in: new messages, and a daily task reminder at a time each person picks.
 - Hosted on GitHub Pages; installs like an app on Android, iPhone and computers; has a demo mode with sample data.
 
 ## Capabilities and Constraints
 
-- **Sections:** Home (customisable cards), Calendar (Agenda, Week planner with shared notes, Month; Free time; search), To-do (lists, due dates, assignee, repeating to-dos with Undo), Trips (Plan, Bookings, Packing, Budget, Ideas), Messages (text, photos, shared cards, "Seen" receipts), Settings, About.
-- **Terminology:** always "to-do" in anything people see, never "task". The tabs are named Home, Calendar, To-do, Trips, Messages, Settings, About.
-- **Home to-dos** show only what's due today or overdue.
+- **Sections:** Home (customisable cards), Calendar (Agenda, Week planner with shared notes, Month; Free time; search), Tasks (lists, due dates, assignee, repeating tasks with Undo), Trips (Plan, Bookings, Packing, Budget, Ideas), Messages (text, photos, shared cards, "Seen" receipts), Settings, About.
+- **Terminology:** always "task" in anything people see, never "to-do" (switched back from "to-do" in Dec 2026 because "task" sounds better to them). The tabs are named Home, Calendar, Tasks, Trips, Messages, Settings, About.
+- **Home tasks** show only what's due today or overdue.
 - **Stack (existing):** plain HTML, CSS and JavaScript with no build step; Supabase backend. Keep it simple: no frameworks or new dependencies without a good reason.
 - **Looks:** each device picks its own look in Settings (genre dashboards such as Hub, Glass, Journal, Minimal, Cyberpunk, Whimsical, or Classic themes). These are not a binding commitment and may be revisited.
 - Retirement planning was taken out on purpose (Dec 2026) and will become a separate app. Don't add it back.

@@ -1,7 +1,7 @@
 // Supabase Edge Function: daily "tasks due" reminders.
 // Called every hour by the database (x-webhook-secret). For each person whose chosen
 // reminder hour it is (in their own time zone), sends one notification listing the
-// to-dos due today or overdue that are assigned to them or to "either".
+// tasks due today or overdue that are assigned to them or to "either".
 // The app can also call it with { action: "test" } to send a reminder right away.
 //
 // Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, WEBHOOK_SECRET,
@@ -32,8 +32,8 @@ function message(tasks, today) {
   const overdue = tasks.length - dueToday;
   const s = (n) => (n === 1 ? '' : 's');
   const title = dueToday && overdue ? `${dueToday} due today, ${overdue} overdue`
-    : dueToday ? `${dueToday} to-do${s(dueToday)} due today`
-    : `${overdue} overdue to-do${s(overdue)}`;
+    : dueToday ? `${dueToday} task${s(dueToday)} due today`
+    : `${overdue} overdue task${s(overdue)}`;
   const names = tasks.slice(0, 4).map((t) => t.title);
   const body = names.join(', ') + (tasks.length > 4 ? ` and ${tasks.length - 4} more` : '');
   return { title, body };

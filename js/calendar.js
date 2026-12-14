@@ -118,7 +118,7 @@ function TaskDueRow(t) {
       h('span', { class: 'ev-time' }, 'Due'),
       h('span', { class: 'ev-main' },
         h('span', { class: 'ev-title' }, t.title),
-        h('span', { class: 'ev-sub' }, ['To-do', who ? memberName(who) : null].filter(Boolean).join(' · ')))));
+        h('span', { class: 'ev-sub' }, ['Task', who ? memberName(who) : null].filter(Boolean).join(' · ')))));
 }
 
 function DayItems(day, evMap, taskMap) {
@@ -133,7 +133,7 @@ function LayerChips() {
     ['mine', 'Me', safeColor(state.me.color)],
     o ? ['theirs', o.name, safeColor(o.color)] : null,
     ['ours', 'Ours', OURS_COLOR],
-    ['tasks', 'To-dos', null],
+    ['tasks', 'Tasks', null],
   ].filter(Boolean);
   return h('div', { class: 'chips layer-chips', role: 'group', 'aria-label': 'Show calendars' },
     chips.map(([k, label, color]) =>
@@ -182,7 +182,7 @@ function AgendaView() {
   const shift = (days) => { state.agendaFrom = addDays(from, days); if (state.agendaFrom === today) state.agendaFrom = null; scheduleRefresh(); render(); };
   const evMap = eventsByDay(from, to);
   const taskMap = tasksByDay();
-  // Overdue to-dos show under today.
+  // Overdue tasks show under today.
   if (state.layers.tasks && from === today) {
     const late = state.tasks.filter((x) => !x.done && x.due && x.due < from);
     if (late.length) taskMap.set(from, [...late, ...(taskMap.get(from) || [])]);

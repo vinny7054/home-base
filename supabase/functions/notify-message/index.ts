@@ -26,7 +26,7 @@ webpush.setVapidDetails(
 function previewText(m) {
   if (m.body) return m.body.length > 140 ? m.body.slice(0, 137) + '…' : m.body;
   if (m.attachment_url) return 'Sent a photo';
-  if (m.ref_type === 'task') return 'Shared a to-do';
+  if (m.ref_type === 'task') return 'Shared a task';
   return 'New message';
 }
 
