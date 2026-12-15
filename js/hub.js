@@ -7,6 +7,8 @@ const HUB_CARDS = {
   clock: { name: 'Clock', render: () => ClockCard() },
   links: { name: 'Quick links', render: () => LinksCard() },
   tasks: { name: 'Tasks due (table)', render: () => TasksTableCard() },
+  // While the set-up panel at the top is asking for a location, skip the card's own duplicate prompt.
+  weather: { ...HOME_CARDS.weather, render: () => (wxAsking() ? null : WeatherCard()) },
   due: { ...HOME_CARDS.due, name: 'Due today and overdue (list)' },
 };
 const HUB_COLS = [['left', 'Left'], ['mid', 'Middle'], ['right', 'Right']];
@@ -227,9 +229,9 @@ const wxTime = (s) => new Date(s).toLocaleTimeString([], { hour: 'numeric', minu
 const wxHour = (s) => new Date(s).toLocaleTimeString([], { hour: 'numeric' });
 
 // Shown once at the top of Home until this device has a weather location (or someone taps Not now).
+function wxAsking() { const p = wxPrefs(); return !p.lat && !p.askDismissed; }
 function WeatherAsk() {
-  const p = wxPrefs();
-  if (p.lat || p.askDismissed) return null;
+  if (!wxAsking()) return null;
   return h('section', { class: 'wx-ask', 'aria-label': 'Set up the weather' },
     h('p', {}, h('b', {}, 'Where are you?'), ' Add your town once and the weather buddy shows today’s weather here.'),
     h('div', { class: 'btn-row' },
