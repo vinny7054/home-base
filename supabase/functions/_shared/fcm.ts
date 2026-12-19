@@ -5,6 +5,28 @@
 
 import { SignJWT, importPKCS8 } from 'npm:jose@5.9.6';
 
+// Reads the FCM_SERVICE_ACCOUNT secret even when it was pasted in an unusual form:
+// wrapped in extra quotes (JSON inside a JSON string), with stray spaces, or with the
+// key's line breaks written out as \\n. Returns { sa } or { problem } (never the key itself).
+export function readServiceAccount(raw) {
+  let v = String(raw ?? '').trim();
+  if (!v) return { problem: 'FCM_SERVICE_ACCOUNT is empty' };
+  for (let i = 0; i < 3 && typeof v === 'string'; i++) {
+    const t = v.trim();
+    if (!/^["{]/.test(t)) break;
+    try { v = JSON.parse(t); } catch { return { problem: 'FCM_SERVICE_ACCOUNT is not valid JSON' }; }
+  }
+  if (!v || typeof v !== 'object') return { problem: 'FCM_SERVICE_ACCOUNT is not the Firebase service-account JSON file' };
+  const missing = ['private_key', 'client_email', 'project_id'].filter((k) => !v[k]);
+  if (missing.length) return { problem: `FCM_SERVICE_ACCOUNT is missing ${missing.join(', ')} (is it the whole service-account file?)` };
+  let key = String(v.private_key).trim().replace(/^"+|"+$/g, '').replace(/\\r/g, '').replace(/\\n/g, '\n').replace(/\r/g, '');
+  if (!key.startsWith('-----BEGIN PRIVATE KEY-----')) {
+    const head = key.startsWith('-----BEGIN RSA PRIVATE KEY-----') ? 'an RSA (PKCS#1) key, not PKCS#8' : `text starting with ${key.length ? 'something other than -----BEGIN PRIVATE KEY-----' : 'nothing'}`;
+    return { problem: `FCM_SERVICE_ACCOUNT private_key is ${head}` };
+  }
+  return { sa: { ...v, private_key: key + (key.endsWith('\n') ? '' : '\n') } };
+}
+
 let fcmAuth = null;
 async function fcmAccessToken(sa) {
   if (fcmAuth && fcmAuth.exp > Date.now() + 60_000) return fcmAuth.token;
@@ -31,8 +53,8 @@ async function fcmAccessToken(sa) {
 export async function sendFcm(sb, devices, msg) {
   const raw = Deno.env.get('FCM_SERVICE_ACCOUNT') ?? '';
   if (!raw || !devices || !devices.length) return 0;
-  let sa;
-  try { sa = JSON.parse(raw); } catch { console.error('FCM_SERVICE_ACCOUNT is not valid JSON'); return 0; }
+  const { sa, problem } = readServiceAccount(raw);
+  if (problem) { console.error(problem); return 0; }
   let access;
   try { access = await fcmAccessToken(sa); } catch (e) { console.error(String(e)); return 0; }
   let sent = 0;
