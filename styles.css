@@ -1650,3 +1650,17 @@ html.native.kb-open .main { padding-bottom: 24px; }
 }
 .update-banner .icon-btn { color: var(--bg); }
 @media (min-width: 820px) { .update-banner { bottom: 20px; } }
+
+/* ---------- Emoji picker (Messages) ---------- */
+.composer { position: relative; flex-wrap: wrap; }
+.composer .emoji-toggle.on { color: var(--accent); background: var(--accent-soft); }
+.emoji-panel {
+  order: -1; flex-basis: 100%; max-height: 230px; overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px 2px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
+}
+.emoji-group { font: 600 11.5px var(--font-ui, system-ui); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 8px 6px 4px; }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); }
+.emoji-btn { border: 0; background: none; font-size: 26px; line-height: 1; height: 44px; border-radius: 10px; cursor: pointer; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.emoji-btn:hover, .emoji-btn:focus-visible { background: var(--surface-2); }
+@media (min-width: 820px) { .emoji-panel { max-height: 260px; } .emoji-grid { grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); } }
+.bubble.emoji-only { background: none !important; padding: 0 4px; font-size: 44px; line-height: 1.15; color: inherit; }
