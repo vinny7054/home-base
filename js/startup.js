@@ -62,6 +62,7 @@ async function boot() {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); markActive(); return; }
     scheduleRefresh();
     checkForUpdate();
+    refreshPushState(); // re-check notifications each time you come back
     // Back after a long break (the app was left open in the background): start on Home again.
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000 && state.me && state.route !== 'home' && !state.editing && !state.editingEvent) {
       location.hash = '#home';

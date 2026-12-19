@@ -23,6 +23,7 @@ const state = {
   sending: false,
   stickBottom: false,
   pushOn: false,
+  pushLost: false,
   events: [],
   feeds: [],
   layers: { mine: true, theirs: true, ours: true, tasks: true },
