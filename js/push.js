@@ -60,6 +60,7 @@ async function pushRegistration() {
 }
 
 // On start-up: is this phone subscribed? Re-save it, since phones can change the address.
+const PUSH_WANTED = 'homebase-push-wanted'; // this browser had notifications turned on
 async function refreshPushState() {
   if (!pushSupported() || !state.me) return;
   if (NATIVE) {
@@ -74,9 +75,19 @@ async function refreshPushState() {
   }
   try {
     const reg = await pushRegistration();
-    const sub = await reg.pushManager.getSubscription();
+    let sub = await reg.pushManager.getSubscription();
+    const wanted = localStorage.getItem(PUSH_WANTED) === '1';
+    // Browsers (Chrome on Android especially) can drop the subscription on their own. If notifications
+    // are still allowed and this person turned them on here, quietly sign up again.
+    if (!sub && wanted && Notification.permission === 'granted') {
+      try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(CONFIG.vapidPublicKey) }); } catch {}
+    }
     state.pushOn = !!sub && Notification.permission === 'granted';
-    if (state.pushOn) await store.savePushSubscription(sub.toJSON());
+    state.pushLost = !state.pushOn && wanted;
+    if (state.pushOn) {
+      localStorage.setItem(PUSH_WANTED, '1');
+      await store.savePushSubscription(sub.toJSON());
+    }
   } catch {}
   await loadReminders();
   render();
@@ -153,6 +164,8 @@ async function enablePush() {
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(CONFIG.vapidPublicKey) });
       await store.savePushSubscription(sub.toJSON());
       state.pushOn = true;
+      state.pushLost = false;
+      try { localStorage.setItem(PUSH_WANTED, '1'); } catch {}
       await loadReminders();
       showToast('Notifications are on for this phone');
     }
@@ -187,6 +200,8 @@ async function disablePush() {
       await sub.unsubscribe();
     }
     state.pushOn = false;
+    state.pushLost = false;
+    try { localStorage.removeItem(PUSH_WANTED); } catch {}
     showToast('Notifications are off for this phone');
   } catch (e) {
     showToast('Couldn’t turn off notifications: ' + (e.message || e));
@@ -210,7 +225,9 @@ function NotificationsCard() {
   return Card('Notifications',
     state.pushOn
       ? h('p', {}, `On for this phone. You’ll get a notification when ${o ? o.name : 'the other person'} sends a message, and task reminders below.`)
-      : h('p', {}, `Get a notification on this phone when ${o ? o.name : 'the other person'} sends a message, even when the app is closed.`),
+      : state.pushLost
+        ? h('p', {}, h('b', {}, 'Notifications were switched off on this phone, '), 'most likely by the browser itself. Tap below to turn them back on.')
+        : h('p', {}, `Get a notification on this phone when ${o ? o.name : 'the other person'} sends a message, even when the app is closed.`),
     h('div', { class: 'btn-row' },
       state.pushOn
         ? h('button', { class: 'btn', disabled: state.pushBusy, onclick: disablePush }, 'Turn off')
