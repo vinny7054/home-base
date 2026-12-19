@@ -94,7 +94,7 @@ function MessageBubble(m) {
       m.attachment_url ? PhotoView(m.attachment_url) : null,
       m.ref_type === 'task' ? TaskRefCard(m) : null,
       m.ref_type === 'trip' ? TripRefCard(m) : null,
-      m.body ? h('div', { class: 'bubble' }, linkify(m.body)) : null,
+      m.body ? h('div', { class: 'bubble' + (emojiOnly(m.body) ? ' emoji-only' : '') }, linkify(m.body)) : null,
       h('span', { class: 'msg-time' }, m.pending ? 'Sending…' : time)));
 }
 
@@ -119,14 +119,72 @@ function MessagesView() {
   ];
 }
 
+// ----- Emoji picker -----
+const EMOJI_GROUPS = [
+  ['Smileys', '😂 🤣 😊 😍 🥰 😘 😁 😀 😅 😆 😉 😎 🤩 🥳 😇 🙂 🙃 😋 😜 🤪 🤗 🤔 🤭 🤫 😏 😌 😴 🥱 😐 🙄 😬 😮 😳 🥺 😢 😭 😤 😡 🤯 😱 🤒 🤢 🥴 😷'],
+  ['Love & hands', '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💕 💖 💗 💘 💔 💋 😻 👍 👎 👌 ✌️ 🤞 🤟 👏 🙌 🙏 💪 👋 🤝 🫶 👀 ✋'],
+  ['Celebrate', '🎉 🥂 🍾 🎂 🎁 🎈 ✨ 🔥 💯 ⭐ 🌟 ☀️ 🌈 🌙 ❄️ 🌸 🌹 💐 🍀 🎄'],
+  ['Food & home', '☕ 🍵 🍷 🍺 🍕 🍔 🌮 🍝 🍣 🍪 🍩 🍿 🛒 🏠 🛏️ 🛁'],
+  ['Travel & more', '✈️ 🚗 🏖️ 🧳 📍 ⏰ 📅 📞 💬 💤 ✅ ❌ ⚠️ 💰 🐶 🐱'],
+];
+const EMOJI_RECENT_KEY = 'homebase-emoji-recent';
+const recentEmoji = () => { try { return JSON.parse(localStorage.getItem(EMOJI_RECENT_KEY) || '[]'); } catch { return []; } };
+
+// True when a message is just 1–3 emoji, so it can be shown large.
+function emojiOnly(text) {
+  const t = String(text || '').trim();
+  if (!t || t.length > 40 || !/^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s)+$/u.test(t) || !/\p{Extended_Pictographic}/u.test(t)) return false;
+  const n = typeof Intl !== 'undefined' && Intl.Segmenter
+    ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t.replace(/\s+/g, ''))].length
+    : t.replace(/\s+/g, '').length / 2;
+  return n <= 3;
+}
+
+function insertEmoji(em) {
+  const ta = document.querySelector('.composer textarea');
+  if (!ta) return;
+  const start = ta.selectionStart ?? ta.value.length, end = ta.selectionEnd ?? ta.value.length;
+  ta.value = ta.value.slice(0, start) + em + ta.value.slice(end);
+  const pos = start + em.length;
+  try { ta.setSelectionRange(pos, pos); } catch {}
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  // On computers keep typing; on phones don't reopen the keyboard over the emoji panel.
+  if (matchMedia('(hover: hover)').matches) ta.focus();
+  const recent = [em, ...recentEmoji().filter((x) => x !== em)].slice(0, 16);
+  try { localStorage.setItem(EMOJI_RECENT_KEY, JSON.stringify(recent)); } catch {}
+}
+
+function EmojiPanel() {
+  const recent = recentEmoji();
+  const groups = recent.length ? [['Recent', recent.join(' ')], ...EMOJI_GROUPS] : EMOJI_GROUPS;
+  return h('div', { class: 'emoji-panel', role: 'dialog', 'aria-label': 'Emoji',
+      onkeydown: (e) => { if (e.key === 'Escape') { state.emojiOpen = false; render(); document.querySelector('.composer textarea')?.focus(); } } },
+    groups.map(([name, list]) => [
+      h('div', { class: 'emoji-group' }, name),
+      h('div', { class: 'emoji-grid' }, list.split(' ').filter(Boolean).map((em) =>
+        h('button', { type: 'button', class: 'emoji-btn', 'aria-label': em, onmousedown: (e) => e.preventDefault(), onclick: () => insertEmoji(em) }, em))),
+    ]));
+}
+
 function Composer() {
-  return h('form', { class: 'composer', onsubmit: sendText },
+  return h('form', { class: 'composer' + (state.emojiOpen ? ' emoji-open' : ''), onsubmit: sendText },
+    state.emojiOpen ? EmojiPanel() : null,
+    h('button', { type: 'button', class: 'icon-btn emoji-toggle' + (state.emojiOpen ? ' on' : ''), 'aria-label': state.emojiOpen ? 'Close emoji' : 'Emoji', 'aria-expanded': String(!!state.emojiOpen),
+      onmousedown: (e) => e.preventDefault(),
+      onclick: () => {
+        state.emojiOpen = !state.emojiOpen;
+        if (state.emojiOpen && !matchMedia('(hover: hover)').matches) document.activeElement?.blur(); // phones: hide the keyboard
+        render();
+      } },
+      icon('smile')),
     h('label', { class: 'icon-btn attach', title: 'Send a photo' },
       icon('image'),
       h('input', { type: 'file', accept: 'image/*', class: 'visually-hidden', 'aria-label': 'Send a photo', onchange: sendPhoto })),
     h('textarea', {
       name: 'body', rows: 1, placeholder: state.sending ? 'Sending photo…' : 'Message', 'data-keep': 'chat-input', maxlength: 4000, 'aria-label': 'Message',
       oninput: (e) => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 140) + 'px'; },
+      // On phones, tapping back into the message box swaps the emoji panel for the keyboard.
+      onpointerdown: () => { if (state.emojiOpen && !matchMedia('(hover: hover)').matches) { state.emojiOpen = false; render(); } },
       onkeydown: (e) => {
         // Enter sends on computers; on phones Enter adds a new line and the button sends.
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover)').matches) {
