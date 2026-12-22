@@ -27,6 +27,16 @@ function localNow(tz) {
   return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24 };
 }
 
+// Due at the chosen hour, or up to RETRY_HOURS later if that day's reminder hasn't gone out.
+const RETRY_HOURS = 2;
+function isDue(m, now) {
+  return m.last_task_reminder !== now.date && now.hour >= m.reminder_hour && now.hour <= m.reminder_hour + RETRY_HOURS;
+}
+// Settled: it reached a device, or there was nothing to send (nothing due, no devices).
+function isSettled(r) {
+  return !r.error && (r.sent > 0 || !!r.reason);
+}
+
 function message(tasks, today) {
   const dueToday = tasks.filter((t) => t.due === today).length;
   const overdue = tasks.length - dueToday;
@@ -48,9 +58,9 @@ async function remind(member, today, test = false) {
   if (error) return { member: member.id, error: error.message };
   if (!tasks.length && !test) return { member: member.id, sent: 0, reason: 'nothing due' };
   const msg = tasks.length ? message(tasks, today) : { title: 'All caught up', body: 'Nothing is due today. (This is a test reminder.)' };
-  const { data: subs } = await sb.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('member_id', member.id);
-  const { data: devices } = await sb.from('device_tokens').select('id, token').eq('member_id', member.id);
-  if (!(subs && subs.length) && !(devices && devices.length)) return { member: member.id, sent: 0, reason: 'notifications are not turned on for any device' };
+  const { data: subs, error: subErr } = await sb.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('member_id', member.id);
+  const { data: devices, error: devErr } = await sb.from('device_tokens').select('id, token').eq('member_id', member.id);
+  if (!(subs && subs.length) && !(devices && devices.length)) return subErr || devErr ? { member: member.id, error: (subErr || devErr).message } : { member: member.id, sent: 0, reason: 'notifications are not turned on for any device' };
   const payload = JSON.stringify({ ...msg, url: './#todo', tag: 'tasks' });
   let sent = await sendFcm(sb, devices, { ...msg, url: './#todo', tag: 'tasks', channel: 'tasks', ttlSeconds: 60 * 60 * 6 });
   for (const s of subs || []) {
@@ -79,9 +89,14 @@ Deno.serve(async (req) => {
     const results = [];
     for (const m of members) {
       const now = localNow(m.timezone);
-      if (now.hour !== m.reminder_hour || m.last_task_reminder === now.date) continue;
-      await sb.from('members').update({ last_task_reminder: now.date }).eq('id', m.id);
-      results.push(await remind(m, now.date));
+      if (!isDue(m, now)) continue;
+      let r;
+      try { r = await remind(m, now.date); } catch (err) { r = { member: m.id, error: String(err) }; }
+      results.push(r);
+      // Mark the day done only once it's settled, so a failed send is retried next hour.
+      if (!isSettled(r)) { console.error('reminder not sent, will retry', JSON.stringify(r)); continue; }
+      const { error: markErr } = await sb.from('members').update({ last_task_reminder: now.date }).eq('id', m.id);
+      if (markErr) console.error('could not mark reminder done', markErr.message);
     }
     return json({ results });
   }
