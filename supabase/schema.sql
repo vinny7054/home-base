@@ -403,7 +403,8 @@ select cron.schedule(
   select net.http_post(
     url     := 'https://YOUR-PROJECT-REF.supabase.co/functions/v1/task-reminders',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-webhook-secret', 'PASTE-WEBHOOK-SECRET'),
-    body    := '{}'::jsonb
+    body    := '{}'::jsonb,
+    timeout_milliseconds := 30000
   );
   $cron$
 );
